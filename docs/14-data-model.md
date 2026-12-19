@@ -1,57 +1,20 @@
 # DailyPeak — Data Model
 
-**Document:** `14-data-model.md`  
-**Version:** 1.0  
-**Status:** Product specification; numerical targets and implementation
-choices provisional unless explicitly approved.  
-**Index:** [README](README.md)
+**Version:** 2.0  
+**Status:** Gameplay formats approved; numerical balance and unresolved rule defaults proposed.
 
-## Entities (logical schema)
+## Logical entities
+- Mountain: ID, UTC date, number, version, two Base IDs, two Ridge IDs, Summit ID, environment seed/scenario, publication status.
+- Challenge: ID/version, discriminated type impossible/recall/finalFive, genre, title, scope, difficulty, sources, reference date, explanations, editorial status.
+- Base option: ID, text, classification correct/plausibleWrong/impossible, explanation, source.
+- Ridge answer: ID, canonical, aliases, optional rank/value, source; challenge has exhaustive set and cap.
+- Summit statement: ID, text, truth boolean, explanation, source.
+- Attempt: anonymous ID, Mountain/version, mode/ruleset, route, stage, deadline, draft chips/selected IDs, lock timestamp, stage results, bank, terminal outcome, total, idempotency key.
+- Stage result: submitted IDs/text as appropriate, resolved answer IDs, classifications, correct/wrong/duplicate counts, net, pass, bank, elapsed time, reveal cursor; unreached distinct from zero.
+- Ghost: stage-relative public events, net progress, outcomes, bank, no answer identities or draft text.
+- Challenge link, correction, player preferences/history, league: opaque IDs, version, access and retention metadata.
 
-| Entity       | Required fields                                                                                                                                          |
-|--------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|
-| Mountain     | id, number, UTC date, publish timestamp, type, stages, list version refs, version, status, environment seed                                              |
-| List         | id/version, title, short title, category/icon, difficulty, scope, accessibility class, source metadata, methodology, units, answers, validation, history |
-| Answer       | id, rank 1–10, canonical, aliases, optional value/explanation                                                                                            |
-| Player       | anonymous id, optional account/display name, preferences                                                                                                 |
-| Attempt      | id, player, mountain/version, mode, route, stage records, total, outcome, status, start/end, eligibility                                                 |
-| Stage result | list/version, start/deadline/end, confirmed answer IDs, score, outcome, bank in/out                                                                      |
-| Ghost        | id, attempt, stage-relative timestamped count/transition events, outcome                                                                                 |
-| Challenge    | opaque id, ghost, mountain/version, created, optional display name, permissions/revocation                                                               |
-| Report       | id, mountain/list/version, submitted answer, optional expected/explanation, status/resolution                                                            |
-| League       | id, name, owner, members, invitation config, ranking config                                                                                              |
-| Correction   | id, affected version, reason, new version, effective time, impact status                                                                                 |
+## Constraints and lifecycle
+Validate 2/2/1, exactly three Base classifications, exactly ten Summit statements/five true, unique Ridge IDs and aliases, max guesses/selections, score ranges 1/10/5, Rope only Ridge to Summit, immutable locks, versioned rules. Persist atomically, deduplicate official result, separate practice/accessibility. Future content private; minimise rejected text; no raw guesses in public payloads. Legacy /30 attempts remain versioned and never mix rankings with /16.
 
-## Constraints
-
-Unique Mountain number/date; standard stages 2/2/1; exactly ten unique
-ranks and canonical answer IDs per list; alias collision validation.
-Immutable published versions except explicit correction version. One
-official attempt per player/Mountain; replay separate. Score derived
-from unique confirmed IDs, total sum, stage eligibility and bank cap
-validated. Ghost contains counts only, never answer IDs. Aggregate
-tables derived from eligible results with denominators and sample sizes.
-Store UTC timestamps, relative ghost times, explicit mode and version.
-
-## Lifecycle and privacy
-
-Draft → validated → scheduled → published → archived; correction creates
-version. Attempt selected → active → transition → final or abandoned.
-Local storage holds active state/history/preferences; backend stores
-minimal social records. Raw rejected text only in restricted
-reports/logs with defined retention. Future list records private.
-Account merge policy and deletion/export workflow require design before
-accounts launch.
-
-## Acceptance
-
-Schema validation rejects invalid list length, duplicate ranks, alias
-collisions, invalid transitions, impossible bank, duplicate official
-attempts and ghost answer leakage. This is a logical model, not final
-SQL or API contract.
-
-## Related specifications
-
-See the [documentation index](README.md) for owning documents and
-dependencies. Core gameplay owns scoring and timing; accessibility owns
-mode exceptions; roadmap owns release scope.
+See [documentation index](README.md). Core Gameplay owns rules.

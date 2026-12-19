@@ -1,7 +1,7 @@
 # DailyPeak --- Development Roadmap
 
 **Document:** `15-development-roadmap.md`\
-**Version:** 1.1\
+**Version:** 2.0\
 **Status:** Product specification; numerical targets and implementation choices provisional unless explicitly approved.\
 **Index:** [README](README.md)
 
@@ -9,7 +9,7 @@
 
 1.  Brand/domain/trademark and competitor validation; not yet done.
 2.  Curate the nine visual references; build the standalone Dynamic Atmosphere sandbox before final UI mockups. Approve terrain, lighting, weather, parallax, natural evolution and simulated gameplay reactions. Then design mobile overlays and validate keyboard layout.
-3.  One-Mountain prototype: 2/2/1 lists, 60s, matching, rank slots, five-pass, Rope, results, copy share. Integrate the approved sandbox environment and essential reactions. No accounts or social backend required.
+3.  One-Mountain prototype: 2/2/1 mixed challenges, 15/60/45s, delayed reveal, Ridge matching, Rope, results, copy share. Integrate the approved sandbox environment and essential reactions. No accounts or social backend required.
 4.  Editorial library and DailyPeak Studio minimum validation/scheduling; measure workload.
 5.  Private beta 30--50 people over seven daily Mountains; fix typing, matching, difficulty and reliability.
 6.  Public core release with verified buffer, local streak/stats, practice, sources, accessibility, basic achievements and share.
@@ -35,3 +35,7 @@ See the [documentation index](README.md) for owning documents and dependencies. 
 ## Sandbox gate
 
 Before integrating trivia, demonstrate a continuous scene with editable time, weather, elevation, palette, wind, seed and simulated input/correct/incorrect/qualification/Rope/climb/outcome events. Show at least three distinct curated journeys, smooth transitions, readable sample overlay, reduced-motion fallback and representative mobile profiling. Approve the look and feel before producing a larger asset library. See [19](19-dynamic-atmosphere-engine.md).
+
+## V2 gameplay integration (normative)
+
+V2 next gate: preserve existing Atmosphere Lab and camera work; verify grounded mountain and cinematic finale, then build isolated three-stage vertical slice with sample verified content, neutral drafts, delayed reveal and scoring. Integrate event adapter only after unit tests. Test mobile keyboard and physical-device performance. Then Studio, beta, launch; no rewrite of renderer or completed sandbox work. Existing implementation status based on supplied reports, not repository inspection.

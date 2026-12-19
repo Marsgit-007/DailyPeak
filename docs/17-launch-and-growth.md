@@ -1,7 +1,7 @@
 # DailyPeak — Launch and Growth
 
 **Document:** `17-launch-and-growth.md`  
-**Version:** 1.0  
+**Version:** 2.0  
 **Status:** Product specification; numerical targets and implementation
 choices provisional unless explicitly approved.  
 **Index:** [README](README.md)
@@ -57,3 +57,7 @@ claimed. Marketing budget and channels not yet validated.
 See the [documentation index](README.md) for owning documents and
 dependencies. Core gameplay owns scoring and timing; accessibility owns
 mode exceptions; roadmap owns release scope.
+
+## V2 gameplay integration (normative)
+
+V2 messaging: Deduce. Recall. Judge. Conquer. Track Base impossible/plausible/correct, Ridge submitted/correct/wrong/net and Rope, Summit selected/net, reveal completion/skip and stage failures. Share /16, no answers. Validate short-session and creator hypotheses; no claimed growth guarantee.

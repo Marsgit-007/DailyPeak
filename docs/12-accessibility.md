@@ -1,7 +1,7 @@
 # DailyPeak — Accessibility
 
 **Document:** `12-accessibility.md`  
-**Version:** 1.0  
+**Version:** 2.0  
 **Status:** Product specification; numerical targets and implementation
 choices provisional unless explicitly approved.  
 **Index:** [README](README.md)
@@ -47,3 +47,7 @@ mode separation. Accessibility target is not a claim of compliance.
 See the [documentation index](README.md) for owning documents and
 dependencies. Core gameplay owns scoring and timing; accessibility owns
 mode exceptions; roadmap owns release scope.
+
+## V2 gameplay integration (normative)
+
+V2: accessible radio-like Base options, editable Ridge chips with named remove buttons, Summit toggle buttons with selected count and max five, explicit lock. Announce reveal results and final net without flooding live regions. Reduced motion replaces camera slips with text; skip reveal, extended/untimed modes separate competitive ranking but count participation. No correctness cues before lock.

@@ -1,0 +1,80 @@
+[
+  {
+    "device": "portrait",
+    "conditions": "combined",
+    "phase": "summit",
+    "durationMs": 2513,
+    "callbacksPerSecond": 30.24,
+    "cameraUpdatesPerSecond": 0,
+    "atmospherePaintMedian": 31,
+    "p95Ms": 50,
+    "p99Ms": 50.1,
+    "quality": "balanced",
+    "dpr": 1
+  },
+  {
+    "device": "portrait",
+    "conditions": "combined",
+    "phase": "complete",
+    "durationMs": 11115.5,
+    "callbacksPerSecond": 28.97,
+    "cameraUpdatesPerSecond": 27.8,
+    "atmospherePaintMedian": 31,
+    "p95Ms": 50,
+    "p99Ms": 66.7,
+    "quality": "balanced",
+    "dpr": 1
+  },
+  {
+    "device": "portrait",
+    "conditions": "combined",
+    "phase": "ascent",
+    "durationMs": 5066.1,
+    "callbacksPerSecond": 28.42,
+    "cameraUpdatesPerSecond": 28.42,
+    "atmospherePaintMedian": 30,
+    "p95Ms": 50,
+    "p99Ms": 66.7,
+    "quality": "balanced",
+    "dpr": 1
+  },
+  {
+    "device": "portrait",
+    "conditions": "combined",
+    "phase": "cloud",
+    "durationMs": 1099.9,
+    "callbacksPerSecond": 29.09,
+    "cameraUpdatesPerSecond": 29.09,
+    "atmospherePaintMedian": 31,
+    "p95Ms": 50,
+    "p99Ms": 50.1,
+    "quality": "balanced",
+    "dpr": 1
+  },
+  {
+    "device": "portrait",
+    "conditions": "combined",
+    "phase": "grand",
+    "durationMs": 2016.4,
+    "callbacksPerSecond": 30.25,
+    "cameraUpdatesPerSecond": 30.25,
+    "atmospherePaintMedian": 32,
+    "p95Ms": 50,
+    "p99Ms": 50,
+    "quality": "balanced",
+    "dpr": 1
+  },
+  {
+    "device": "portrait",
+    "conditions": "combined",
+    "phase": "final",
+    "durationMs": 2516.4,
+    "callbacksPerSecond": 27.82,
+    "cameraUpdatesPerSecond": 0,
+    "atmospherePaintMedian": 31,
+    "p95Ms": 50,
+    "p99Ms": 83.3,
+    "quality": "balanced",
+    "dpr": 1
+  }
+]

@@ -1,6 +1,6 @@
 # DailyPeak documentation
 
-Version 1.1 --- modular product specification. Approved creative direction: Alpine Minimalism, palette and Living Mountain. Other parameters are proposed unless explicitly stated. No game code is included.
+Version 2.0 --- modular product specification. Approved creative direction: Alpine Minimalism, palette and Living Mountain. Other parameters are proposed unless explicitly stated. No game code is included.
 
 ## Reading order
 
@@ -42,8 +42,6 @@ Version 1.1 --- modular product specification. Approved creative direction: Alpi
 
 -   [19-dynamic-atmosphere-engine.md](19-dynamic-atmosphere-engine.md) --- Dynamic Atmosphere Engine
 
--   [20-main-mountain-and-cinematic-camera.md](20-main-mountain-and-cinematic-camera.md) --- Main Mountain and Camera
-
 ## Ownership and change control
 
 Core Gameplay owns competitive rules; Answer Matching owns input acceptance; Visual Identity owns palette; Living Mountain owns environmental reactions; Audio owns sound; Accessibility owns mode exceptions; Content owns factual lists; Social owns comparisons; Roadmap owns scope. Update owning document first and cross-check dependencies. Preserve approved design, mark hypotheses, version changes. Living Mountain is updated in v1.1; Dynamic Atmosphere owns natural evolution and Living Mountain owns gameplay reactions. If it conflicts with core gameplay, gameplay timing and scoring take precedence.
@@ -55,3 +53,7 @@ Brand clearance, actual UI mockups, timer and difficulty calibration, fuzzy accu
 ## v1.1 change log
 
 Updated 03, 04, 05, 06, 13 and 15; added 19. The new direction is continuous atmospheric evolution, full-screen landscape and sandbox-first production. All other specifications remain unchanged. Core gameplay takes precedence; numerical atmosphere parameters and rendering choices are provisional.
+
+## v2.0 change log
+
+All 20 documents are supplied as replacements, retaining the modular filenames. Core Gameplay v2.0 supersedes legacy three-list rules: Impossible, Recall, Final Five; delayed reveal, net penalties, Ridge-only Rope and proposed /16. Existing atmosphere, palette and camera work retained. Numerical defaults and Base plausible-wrong handling require approval; see 02. Historical v1.1 notes are context, not current rules. No code changes.

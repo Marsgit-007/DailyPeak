@@ -1,81 +1,27 @@
 # DailyPeak — Core Gameplay
 
-**Document:** `02-core-gameplay.md`  
-**Version:** 1.0  
-**Status:** Product specification; numerical targets and implementation
-choices provisional unless explicitly approved.  
-**Index:** [README](README.md)
+**Version:** 2.0  
+**Status:** Gameplay formats approved; numerical balance and unresolved rule defaults proposed.
 
-## Mountain and route
+## Daily Mountain
+One UTC-day Mountain, two Base Camp genres, two Ridge genres, one shared Summit. Four complete routes. Choose genre before seeing its question; no difficulty or crowd data before choice. No mandatory account. Three different skills: deduction, recall, judgement.
 
-Every UTC day publishes one numbered Mountain with five lists, ten
-answers each. Base Camp (easy-medium) offers A/B, Ridge (medium) offers
-A/B, Summit (medium-hard) is shared. Four complete routes AA, AB, BA,
-BB; prior choice does not alter later options. Titles show category,
-scope, period and necessary methodology, not difficulty or crowd stats.
-Unchosen options lock for official play. Guess in any order; correct
-answers fill actual ranked slots.
+## Base Camp — Impossible
+15 seconds, three options: one correct, one plausible wrong, one impossible (violates an explicit factual constraint, not merely less likely). Select and lock one; no feedback before lock. Correct advances; impossible ends run immediately after reveal. Proposed default for plausible wrong: advance with zero points, while correct earns 1. Timeout ends run; no selection is not a plausible wrong. Reveal all three with explanations. No Rope earned here (proposed). 
 
-## State and timer
+## Ridge — Recall
+60 seconds. Choose one of two genres. Prompt may be a bounded set (Premier League winners, named human bones under defined scope) or ranked Top 10. Enter as many distinct guesses as possible; submitted guesses appear as neutral chips, not ranked slots. No correctness, matching suggestion, count of valid guesses or environmental validity hint before lock. Allow removal/edit before lock; prevent obvious duplicate strings neutrally. Proposed maximum 10 guesses for consistent scoring; no minimum to submit. At timeout lock saved guesses automatically. Resolve aliases and duplicates privately at lock. Reveal in submission order, correct +1, incorrect −1, duplicate 0; net max(0, correct minus wrong). Proposed pass threshold 5 net; 10 net perfect. Each correct lifts the camera; wrong slips slightly, never below stage start. Final elevation derives from net score, not animation order. Early Submit ends guessing irrevocably; if passed, bank min(10, floor(seconds remaining)) as Rope for Summit, otherwise zero. Timeout banks zero. No automatic submission on tenth guess; allow editing until lock. 
 
-Select mode before starting. Choose list, show three-second countdown,
-then activate input and 60-second timer on every device. Route selection
-and transitions do not consume stage time. No manual pause;
-backgrounding does not stop deadline. At zero, reject new confirmations,
-resolve score. A confirmation must occur strictly before deadline.
-Incorrect and duplicate guesses cost time only. Five correct passes; 0–4
-fails; 10 is perfect. At timeout with 5–9, advance automatically or
-finish Summit. At ten, end stage automatically. No competitive hints;
-original Grappling Hook removed. No auto-submit while typing.
+## Summit — The Final Five
+45 seconds plus Ridge Rope (maximum 55). Shared subject and ten statements, exactly five true. Select up to five, deselect freely, lock early with one to five selections; timeout locks current selection including empty. No feedback before lock. Correct +1, incorrect −1, unselected 0. Net max(0, correct minus wrong), maximum 5. Net 3+ Peaked, 5 perfect Summit. Reveal selected statements individually; show remaining truth key and explanations after result. Qualification is evaluated only after all selected statements resolve. No Rope after Summit.
 
-## Rope
+## Scoring and comparison
+Proposed total /16 = Base 0–1 + Ridge 0–10 + Summit 0–5. Perfect Peak requires 16 and all stages passed. Minimum Peak 8 (plausible wrong, Ridge 5, Summit 3). Unreached stages labelled not reached, zero contribution. Rank highest stage successfully completed, then total, then Summit net; ties shared. No time tiebreak. Failure cannot be overridden by total. Cross-route rankings casual. Example: correct Base 1, Ridge 8 correct and 1 wrong =7, bank 10s, Summit 4 true and 1 false =3; Peaked 11/16.
 
-At five correct in Base Camp or Ridge, enable Climb with live bank
-amount. Continue guessing or end stage. Bank min(10, floor(seconds
-remaining)); applies only to next stage, maximum starting timer 70s.
-Perfect list automatically banks eligible time. Timeout banks zero.
-Summit never banks. Maximum total banked 20s; display actual amount, not
-estimated benefit. Example: qualify with 24s, climb at 7s, Ridge starts
-at 67s. Climb commits once; simultaneous events resolve by timestamp and
-deterministic ordering.
+## State and timing
+Choose mode before start. Three-second countdown before each timed stage; transitions, reveal and choices outside timer. Absolute deadline; lock strictly before deadline or auto-lock saved state at expiry. No pause on hidden tab. Atomic lock, immutable result, idempotent reveal events. Reload resumes saved deadline or resolved reveal; never replay scoring. One official attempt per anonymous identity per day, standard or accessibility; UTC reset, original version retained for started run, proposed 30-minute completion window. Abandoned at overall expiry if no natural outcome; no restart or streak. Practice/replay separate. No competitive hints.
 
-## Score and outcome
+## Decisions to validate
+Formats, impossible elimination, delayed Ridge reveal, wrong-answer penalties, early banking and Final Five are agreed. Base plausible-wrong advancement, Base scoring, Ridge cap/threshold/penalty, total /16, timers, Rope cap and ranking are proposed implementation defaults; playtest and obtain approval before freezing. Test every outcome, timeout, duplicates, lock races, reload, all routes, minimum and perfect scores, and animation independence.
 
-One point per unique correct answer, max 30. Pass all stages to Peak
-(15–30); Perfect Peak 30. Failure at Base Camp, Ridge or Summit
-terminates run. Unreached stages contribute zero but are labelled not
-reached. A high total never overrides stage failure. At Summit, keep
-guessing until ten or timeout; no early Climb. Compare elevation
-successfully completed, total points, then Summit score; ties shared, no
-time tiebreaker. Cross-route comparisons are casual, not
-difficulty-adjusted.
-
-## Attempts and reset
-
-One official result per persistent anonymous identity per Mountain,
-standard or accessibility. UTC midnight reset; started runs retain
-original puzzle and version, proposed 30-minute total completion window.
-Persist selected list, confirmed answers, deadlines, Rope and state
-before transitions. Reload resumes deadline, never grants time. On
-return after deadline resolve using saved answers. Proposed rule: at
-overall expiry, finalize as abandoned if no natural outcome, no streak
-or competitive ranking; never permit restart as official. Practice and
-historical challenges separate. Server schedule authoritative.
-
-## Example
-
-Base Camp 6/10, bank 10s; Ridge 5/10 at timeout, bank 0; Summit 7/10;
-Peaked 18/30. Share route, score, streak and banked time. Reveal answers
-only on explicit action after official result.
-
-## Acceptance
-
-Test all four routes, every failure stage, exact deadline, duplicate,
-perfect auto-bank, 0/7/10-second bank, reload, midnight, double click,
-and 30/30. No animation changes scoring or timer.
-
-## Related specifications
-
-See the [documentation index](README.md) for owning documents and
-dependencies. Core gameplay owns scoring and timing; accessibility owns
-mode exceptions; roadmap owns release scope.
+See [documentation index](README.md). Core Gameplay owns rules.

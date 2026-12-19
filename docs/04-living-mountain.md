@@ -1,7 +1,7 @@
 # DailyPeak --- The Living Mountain
 
 **Document:** 04-living-mountain.md\
-**Version:** 1.1\
+**Version:** 2.0\
 **Status:** Approved creative direction; implementation parameters provisional\
 **Related documents:** Visual Identity, Core Gameplay, UI/UX Design, Audio Design, Accessibility, Technical Architecture
 
@@ -14,7 +14,7 @@ DailyPeak combines the atmospheric landscapes and layered scenery of Alto's Odys
 -   **Alpine Minimalism:** the visual design language.
 -   **The Living Mountain:** the reactive environmental system.
 -   **A Daily Ascent:** the emotional brand identity.
--   **Choose. Guess. Climb. Challenge.:** the gameplay identity.
+-   **Deduce. Recall. Judge. Conquer.:** the gameplay identity.
 
 The experience should feel calm, premium, handcrafted and alive. The landscape provides emotion; the interface provides clarity. Movement should be intentional, organic and restrained, never noisy or distracting.
 
@@ -77,21 +77,21 @@ Ambient events should occur at varied intervals rather than repeating conspicuou
 
   Continued typing                Small rhythmic particle movements                           No correctness-dependent feedback
 
-  Correct answer confirmed        Warm light, rising particles, progress along trail          Ranked slot fills; harmonious note
+  Correct answer revealed        Warm light, rising particles, progress along trail          Revealed guess fills; harmonious note
 
   Rapid correct answers           Blended light pulses and particle trails                    Notes form a short melody
 
-  Incorrect answer submitted      Brief gust or passing disturbance                           Neutral rejection; muted tone
+  Incorrect answer revealed      Brief gust or passing disturbance                           Net penalty on reveal; muted tone
 
   Duplicate answer                Small ripple, no progress                                   Already found message
 
   Ambiguous answer                No success or failure effect                                Request more specific input
 
-  Fifth correct answer            Clouds part; onward path illuminates                        Qualification message and uplifting chord
+  Final net qualification            Clouds part; onward path illuminates                        Qualification message and uplifting chord
 
-  Sixth to ninth answers          Increasing warmth and vibrancy                              Normal answer feedback
+  Additional correct reveals          Increasing warmth and vibrancy                              Normal answer feedback
 
-  Tenth correct answer            Sunlight burst and occasional flock of birds                Perfect list celebration
+  Perfect stage result            Sunlight burst and occasional flock of birds                Perfect stage celebration
 
   Rope banked                     Glowing particles travel along rope toward next elevation   Actual banked seconds displayed; string-like sound
 
@@ -112,7 +112,7 @@ Reactions are cosmetic only. Incorrect answers must not make subsequent question
 
 ## 6. Input responsiveness and fairness
 
-Typing effects depend only on input activity, never on whether an unfinished guess matches the answer key. Correctness-specific environmental reactions occur only after confirmation. The existing suggest-and-confirm interface remains governed by the Answer Matching specification.
+Typing effects depend only on input activity, never on whether an unfinished guess matches the answer key. Correctness-specific environmental reactions occur only during post-lock reveal. Ridge guess entry is neutral until lock and reveal, as governed by Answer Matching.
 
 Animations must not block typing, confirmation, focus, scrolling or the Climb button. The timer, question, answer slots and input must remain readable. Rapid answers should blend or coalesce effects rather than queue long animations. Duplicate and ambiguous submissions must not advance the climber.
 
@@ -130,7 +130,7 @@ Use a shared set of continuously blended variables rather than separate full-sce
 -   Wildlife activity.
 -   Musical intensity.
 
-The scene combines the seeded daily atmosphere and its continuous natural evolution (see [19](19-dynamic-atmosphere-engine.md)), current elevation, persistent gameplay progress and temporary event reactions. Timer urgency is an independent overlay. Temporary reactions decay smoothly back to the appropriate baseline. Qualification and confirmed progress persist until the next stage. Failure or success establishes the final scene.
+The scene combines the seeded daily atmosphere and its continuous natural evolution (see [19](19-dynamic-atmosphere-engine.md)), current elevation, persistent gameplay progress and temporary event reactions. Timer urgency is an independent overlay. Temporary reactions decay smoothly back to the appropriate baseline. Qualification and revealed progress persist until the next stage. Failure or success establishes the final scene.
 
 The renderer should interpolate between states, clamp intensity to safe ranges and avoid stacking unlimited particles or sound effects. Terminal outcomes take precedence over transient reactions. The game logic emits events; the renderer consumes them and never determines scores or timing.
 
@@ -254,9 +254,9 @@ The initial release should prioritise responsive input and a coherent visual exp
 
 -   The landscape feels alive before the first answer is entered.
 -   Typing, correct answers, incorrect answers and qualification produce distinct, restrained reactions.
--   Typing effects do not disclose answer validity before confirmation.
--   Every confirmed correct answer advances visible progress exactly once.
--   Duplicate, ambiguous and incorrect answers do not advance progress.
+-   Typing effects do not disclose answer validity before post-lock reveal.
+-   Every correct reveal advances visible progress exactly once; wrong reveals slip, with final position derived from net score.
+-   Duplicates do not advance progress; incorrect or unresolved guesses incur the defined net penalty on reveal.
 -   The three elevations feel like parts of the same world.
 -   Rope banking reflects the actual amount awarded by gameplay logic.
 -   Rapid submissions remain responsive and do not accumulate blocking animations.
@@ -276,4 +276,8 @@ The Living Mountain is an emotional feedback system, not an additional game mech
 
 ## Integration contract (v1.1)
 
-Document 19 owns natural evolution, terrain, weather and celestial scheduling; this document owns gameplay feedback. Compose temporary wind, light and particle impulses over the current natural baseline, not a saved starting palette. On decay return to the evolving baseline. Correctness effects only follow confirmed events. Terminal success or failure settles the reaction layer without abruptly resetting the sky. Natural weather is never a punishment; incorrect answers only produce a brief local disturbance. A flag or progress marker is optional and must not dominate the landscape. The sandbox must simulate all event types before integration. No competitive rule changes.
+Document 19 owns natural evolution, terrain, weather and celestial scheduling; this document owns gameplay feedback. Compose temporary wind, light and particle impulses over the current natural baseline, not a saved starting palette. On decay return to the evolving baseline. Correctness effects only follow post-lock reveal events. Terminal success or failure settles the reaction layer without abruptly resetting the sky. Natural weather is never a punishment; incorrect answers only produce a brief local disturbance. A flag or progress marker is optional and must not dominate the landscape. The sandbox must simulate all event types before integration. Core Gameplay v2.0 governs competitive rules.
+
+## V2 gameplay integration (normative)
+
+V2 reaction contract supersedes older event examples: neutral typing/selection/add/remove/lock; reveal correct ascends, wrong slips, duplicate neutral; Base impossible terminal, plausible wrong neutral advance under proposed rules; qualification only after final net. Ridge bank only. Keep one grounded main mountain in world coordinates, camera climbs Base → Ridge → Summit; successful finale rises above clouds and pulls back, failure rests at achieved height. Near-camera fog can sweep across artwork but never UI. Natural weather evolves independently and never indicates validity. Reveal animations skippable, score committed once before animation; no false victory before final net.

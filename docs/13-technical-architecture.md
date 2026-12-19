@@ -1,7 +1,7 @@
 # DailyPeak --- Technical Architecture
 
 **Document:** `13-technical-architecture.md`\
-**Version:** 1.1\
+**Version:** 2.0\
 **Status:** Product specification; numerical targets and implementation choices provisional unless explicitly approved.\
 **Index:** [README](README.md)
 
@@ -35,4 +35,8 @@ See the [documentation index](README.md) for owning documents and dependencies. 
 
 ## Atmosphere architecture (v1.1)
 
-Separate pure seeded world generation, natural atmosphere timeline, gameplay reaction reducer, state compositor and renderer/audio adapters. The gameplay engine emits confirmed events; environment never writes gameplay state. Use elapsed active presentation time, not frame count, for natural evolution; pause decorative time when hidden, while competitive deadlines continue. Persist or reconstruct the seed, scenario version, elapsed presentation time and elevation on resume; do not replay missed transient effects. Use bounded delta time for smoothing and deterministic event IDs for deduplication. Render via requestAnimationFrame with SVG/CSS or Canvas 2D selected by profiling; avoid per-frame UI framework state updates. Cap particles and resolution, support static fallback and reduced motion. Sandbox uses the same modules with simulated events and no backend dependency. See [19](19-dynamic-atmosphere-engine.md) for state contract and acceptance tests. Exact APIs remain provisional.
+Separate pure seeded world generation, natural atmosphere timeline, gameplay reaction reducer, state compositor and renderer/audio adapters. The gameplay engine emits post-lock reveal events; environment never writes gameplay state. Use elapsed active presentation time, not frame count, for natural evolution; pause decorative time when hidden, while competitive deadlines continue. Persist or reconstruct the seed, scenario version, elapsed presentation time and elevation on resume; do not replay missed transient effects. Use bounded delta time for smoothing and deterministic event IDs for deduplication. Render via requestAnimationFrame with SVG/CSS or Canvas 2D selected by profiling; avoid per-frame UI framework state updates. Cap particles and resolution, support static fallback and reduced motion. Sandbox uses the same modules with simulated events and no backend dependency. See [19](19-dynamic-atmosphere-engine.md) for state contract and acceptance tests. Exact APIs remain provisional.
+
+## V2 gameplay integration (normative)
+
+V2: discriminated challenge types and pure stage reducers; draft/lock/resolve/reveal/transition separate. Resolve immutable result atomically at lock; renderer consumes idempotent reveal events, skip/reload cannot double score. No pre-lock validity-dependent UI/audio/environment. Validate option IDs, guess cap, canonical duplicates, net floors, pass thresholds, Ridge-only bank, /16 and ruleset version. Current client key inspectable; no claim of strong anti-cheat.

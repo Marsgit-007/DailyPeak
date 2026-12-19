@@ -1,61 +1,15 @@
 # DailyPeak — Retention and Progression
 
-**Document:** `11-retention-and-progression.md`  
-**Version:** 1.0  
-**Status:** Product specification; numerical targets and implementation
-choices provisional unless explicitly approved.  
-**Index:** [README](README.md)
+**Version:** 2.0  
+**Status:** Gameplay formats approved; numerical balance and unresolved rule defaults proposed.
 
-## Streaks
-
-Consecutive numbered official Mountains completed, success or failure.
-Accessibility official participation counts, competitive scores
-separate. Abandoned unfinished runs do not count until natural final
-outcome; missed day resets current streak, longest retained.
-Archive/replay cannot restore days. Crossing midnight credits original
-puzzle. No guilt messaging or mandatory notifications.
-
-## Statistics
-
-Local core: attempted/completed/Peaked, Peak rate, current/longest
-streak, best/average score, perfect Peaks/lists, stage scores/pass
-rates, highest stage, failure stage, correct answers and banked time.
-Category attempts, mean, pass/perfect rate, selection frequency; avoid
-small-sample conclusions. Route history, historical scores and
-strengths. Advanced Rope frequency, max banks, performance with extra
-time. Separate standard, accessibility and practice records. Optional
-account sync later; clearing browser storage may lose local history.
+## Streaks and statistics
+Consecutive completed official days including failure and accessibility; abandoned excluded, archive cannot restore. Midnight credits original puzzle. Local history: attempts, Peaks, best/mean /16, Base outcome distribution, Ridge and Summit correct/wrong/net, stage pass rates, category/route performance, banked time, current/longest streak. Separate rulesets, modes and practice; optional sync later, clearing storage risk.
 
 ## Achievements
-
-Peaked: all stages; Perfect Peak: 30/30; Masterclass: any 10/10; Photo
-Finish: fifth answer in final two seconds; Rope Master: 10s banked
-twice; So Close: Summit 4/10; Road Less Travelled: Peak on least popular
-eligible complete route with sufficient sample; Personal Best: exceed
-prior eligible total; Speed Climber: proposed Peak within 90s active
-stage time excluding choices/countdowns. Multiple earned, one
-highlighted on share. No points or currency rewards. Popularity awards
-are snapshots.
+Peaked: all stages passed. Perfect Peak: 16/16. Masterclass: Ridge 10 net or Summit 5 net. Photo Finish: successful lock in last two seconds. Rope Master: maximum Ridge bank. So Close: Summit net 2. Road Less Travelled: Peak on least popular eligible complete route with sufficient sample. Personal Best: exceed prior eligible total; Speed Climber threshold to test. No currency; one share highlight.
 
 ## Practice and archive
+After official result, try unchosen/unreached challenges, retry, extended/untimed and optional hints; separate stats. Explicit reveal with sources. Archive frozen versions and corrections; no official replay or streak recovery. Historical /30 records separate.
 
-After official result, attempt unchosen or unreached lists before
-revealing answers. Explicit reveal separate. Standard/extended/untimed,
-optional first-letter/length/partial/full hints, unlimited retries; no
-official score, crowd, achievements or streak impact. Archive browse
-date/number/status/score/categories; retain frozen methodology and
-versioned corrections. Historical ghost links work as archive attempts.
-Learning and variety support return visits.
-
-## Acceptance
-
-Test missed days, UTC boundary, accessibility participation, local
-deletion, replay exclusions, achievement thresholds and first-ever
-personal best policy (proposed: no award until prior result exists). No
-retention mechanic substitutes for content quality.
-
-## Related specifications
-
-See the [documentation index](README.md) for owning documents and
-dependencies. Core gameplay owns scoring and timing; accessibility owns
-mode exceptions; roadmap owns release scope.
+See [documentation index](README.md). Core Gameplay owns rules.

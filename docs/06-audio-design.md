@@ -1,7 +1,7 @@
 # DailyPeak --- Audio Design
 
 **Document:** `06-audio-design.md`\
-**Version:** 1.1\
+**Version:** 2.0\
 **Status:** Product specification; numerical targets and implementation choices provisional unless explicitly approved.\
 **Index:** [README](README.md)
 
@@ -45,7 +45,7 @@ Separate music, ambience, interaction effects and haptics controls. Respect mute
 
 ## Acceptance
 
-Mute works immediately, rapid answers remain pleasant, incorrect guesses do not punish, no audio leaks match status before confirmation, background/resume does not restart competitive time. Actual composition, volume levels and asset licensing remain open.
+Mute works immediately, rapid answers remain pleasant, incorrect reveals use gentle cues while applying gameplay penalties, no audio leaks match status before post-lock reveal, background/resume does not restart competitive time. Actual composition, volume levels and asset licensing remain open.
 
 ## Related specifications
 
@@ -53,4 +53,8 @@ See the [documentation index](README.md) for owning documents and dependencies. 
 
 ## Natural atmosphere integration (v1.1)
 
-The atmosphere engine supplies weather intensity, wind, elevation and time-of-day parameters. Crossfade compatible ambience beds (wind, rain, quiet snow, forest birds, night insects where appropriate); do not restart tracks on every stage. Smooth gain changes and keep a bounded mix. Gameplay notes and Rope cues sit above this baseline and decay independently. Rare events may have subtle optional sound, never a required cue. No audio correctness hints before confirmation. Suspend when hidden and reconstruct current mix on return; respect mute and autoplay. Test overlapping weather transitions and rapid answers for clipping and fatigue. Actual compositions and mix levels remain provisional. See [19](19-dynamic-atmosphere-engine.md).
+The atmosphere engine supplies weather intensity, wind, elevation and time-of-day parameters. Crossfade compatible ambience beds (wind, rain, quiet snow, forest birds, night insects where appropriate); do not restart tracks on every stage. Smooth gain changes and keep a bounded mix. Gameplay notes and Rope cues sit above this baseline and decay independently. Rare events may have subtle optional sound, never a required cue. No audio correctness hints before post-lock reveal. Suspend when hidden and reconstruct current mix on return; respect mute and autoplay. Test overlapping weather transitions and rapid answers for clipping and fatigue. Actual compositions and mix levels remain provisional. See [19](19-dynamic-atmosphere-engine.md).
+
+## V2 gameplay integration (normative)
+
+V2: neutral selection and chip sounds; no validity-dependent audio until lock. Reveal correct/wrong/duplicate cues, final qualification chord only after net resolution, impossible failure gentle, Ridge-only Rope, final Summit resolution. Skip coalesces cues; no score effects.

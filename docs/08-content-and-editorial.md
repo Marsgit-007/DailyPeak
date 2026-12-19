@@ -1,72 +1,18 @@
 # DailyPeak — Content and Editorial
 
-**Document:** `08-content-and-editorial.md`  
-**Version:** 1.0  
-**Status:** Product specification; numerical targets and implementation
-choices provisional unless explicitly approved.  
-**Index:** [README](README.md)
+**Version:** 2.0  
+**Status:** Gameplay formats approved; numerical balance and unresolved rule defaults proposed.
 
-## Daily workload
+## Daily content
+Two Base questions (three options each), two Ridge prompts (variable accepted set), one Summit (ten statements, five true). Five challenges/day, 35/week, 1,825/year without reuse. Fixed option/statement entries 16/day plus all Ridge accepted answers and aliases; no fixed 50-entry workload. 14-day minimum buffer = 70 challenges; preferred 30 days = 150. Track actual review time and set sizes.
 
-Five lists, 50 answer entries/day; 35 lists/350 entries/week; 1,825
-lists/18,250 entries per 365 days without reuse. Minimum 14-day buffer
-(70 lists); preferred launch 30 days (150 lists/1,500 entries). Track
-production and review time, correction rate, weekly output and buffer.
-Reuse verified evergreen lists cautiously; proposed 180-day
-identical-list cooldown. Updated rankings versioned separately.
+## Authoring rules
+Base: explicit question, exactly one correct, one plausible wrong, one impossible; explain why impossible violates the stated constraint. Avoid subjective or ambiguous distinctions. Ridge: exhaustive finite accepted set under explicit scope/date; ranked prompts specify source, units, ties and period. Open recall sets may exceed ten but must be verifiable and exhaustive; avoid unbounded questions. Ensure enough accessible answers for pass and perfect score where intended; proposed minimum ten eligible answers per prompt, or explicitly revise cap and balance before publishing. Example Premier League winners is a useful format but has fewer than ten distinct clubs in many snapshots; do not publish unchanged under a ten-point perfect requirement. Summit: ten independent statements, exactly five true, believable falsehoods, no mutually revealing pairs, explanations for each. Freeze factual snapshots and cite authoritative sources; verify licensing. AI assists, human verifies.
 
-## Content policy
+## Studio and quality
+Typed challenge library with ID/version, genre, scope, difficulty, source/date/method, options and classifications, Ridge accepted set/aliases/optional ranks, Summit truth flags/explanations, editorial status and correction history. Assemble 2/2/1, validate counts, source coverage, alias collisions, difficulty, overlap and spoiler-safe labels. Human approval, backup Mountain, private future content. Corrections versioned; no automatic updates. Proposed 180-day identical challenge cooldown.
 
-Exactly ten distinct ranked answers, credible source, explicit scope,
-period, units and methodology. Freeze changing rankings at reference
-date. Ties use documented source ordering or defensible tiebreaker;
-otherwise reject list. Avoid subjective rankings unless clearly
-attributed and methodology defensible. Verify rights/licensing and
-terms. Sources visible after play. AI assists discovery, extraction,
-wording, aliases and validation, never substitutes for human source
-verification.
+## International balance
+Retain geography, sport, entertainment, science, history, tech, food, business and general knowledge. Rolling 70% international, 20% regional, 10% specialist target; one broadly accessible option per branch, Summit normally universal. Rotate regions; no rigid themes. Difficulty hidden before choice. Monitor production and observed performance separately from editorial difficulty.
 
-## Categories and international balance
-
-Geography, sport (football, basketball, cricket, tennis, Olympics,
-motorsport, baseball), film/TV, music, science/nature, history,
-technology, gaming, food, business/economics, transport and general
-knowledge. Proposed rolling mix 70% internationally accessible, 20%
-regional, 10% specialist. At least one universal option per branching
-stage; Summit normally universal. Rotate regions globally; no rigid
-weekly theme schedule. Difficulty hidden pre-choice; editorial
-easy/medium/hard based on familiarity, recall, typing, region and
-specialist knowledge. Observed difficulty separate and subject to
-selection bias.
-
-## DailyPeak Studio
-
-Private authoring library: ID/version, title/short title, category/icon,
-difficulty, scope, accessibility classification, source URL/name/date,
-reference date, methodology/units, ten ranks/canonical
-names/aliases/values, notes, validation, publication and correction
-history. Assembly tool selects 2/2/1 lists, checks diversity,
-difficulty, repetition, overlap, metadata, alias collisions, previews
-and schedules. Human approval required. Maintain backup validated
-Mountain.
-
-## Quality gate
-
-Verify all ten against source, rank, dates, values, ties, wording,
-aliases, collisions, common wrong guesses, typing burden, stage fit,
-source citation, spoiler-safe labels, publication ID/date and future
-content privacy. Batch production. Community submissions later,
-moderated, no auto-publish or competitive benefit. Corrections versioned
-with notice and reliable recalculation only.
-
-## Acceptance
-
-No incomplete or unsourced list publishes; schedule and backup tested;
-14-day minimum buffer monitored; demonstrate sustainable weekly
-production before expanding events.
-
-## Related specifications
-
-See the [documentation index](README.md) for owning documents and
-dependencies. Core gameplay owns scoring and timing; accessibility owns
-mode exceptions; roadmap owns release scope.
+See [documentation index](README.md). Core Gameplay owns rules.

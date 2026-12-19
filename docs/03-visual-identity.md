@@ -1,7 +1,7 @@
 # DailyPeak --- Visual Identity --- Alpine Minimalism
 
 **Document:** `03-visual-identity.md`\
-**Version:** 1.1\
+**Version:** 2.0\
 **Status:** Product specification; numerical targets and implementation choices provisional unless explicitly approved.\
 **Index:** [README](README.md)
 
@@ -42,3 +42,7 @@ See the [documentation index](README.md) for owning documents and dependencies. 
 The nine supplied references favour expansive skies, simple layered silhouettes, large celestial discs, atmospheric haze and tiny foreground details. Prefer broad rolling profiles and occasional angular ridges over a literal route-map illustration. Soft sky gradients and light bloom are welcome; terrain remains clean and restrained. Preserve the approved brand palette, but permit coordinated environmental palettes including rose, amber, teal and deep violet. Use original assets, not the supplied screenshots or stock images as production textures. Full-screen scenery sits behind stable, contrast-tested controls. See [Dynamic Atmosphere](19-dynamic-atmosphere-engine.md) for reference inventory and evolution rules.
 
 Acceptance: the same terrain remains recognisable through multiple lighting and weather states; silhouettes retain depth and the interface remains readable at every state.
+
+## V2 gameplay integration (normative)
+
+Preserve Alpine Minimalism, palette and original artwork. Three formats use the same world; neutral input/selection, post-lock reveal, no rank-slot assumption. Results mountain must connect naturally to foothills, never float.

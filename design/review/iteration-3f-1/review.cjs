@@ -125,7 +125,11 @@ async function verify(browser) {
         }
         await waitPosition(page, 3);
         await page.setViewportSize({ width: 844, height: 390 });
-        await page.waitForFunction(() => document.querySelector(".landscape").clientWidth === 844);
+        await page.waitForFunction(() => {
+          const svg = document.querySelector(".landscape");
+          const matrix = svg.querySelector("[data-ground-outline]")?.getScreenCTM();
+          return svg.clientWidth === 844 && matrix && Math.abs(matrix.a - matrix.d) < .005;
+        });
         assert.equal(await page.locator("[data-ground-outline]").getAttribute("d"), ground);
         await assertGroundCoverage(page);
         await press(page, "Show controls");
@@ -144,7 +148,7 @@ async function verify(browser) {
 }
 
 async function sheet(browser, { name, title, subtitle, columns, width, cards }) {
-  const page = await browser.newPage({ viewport: { width: columns * (width + 18) + 54, height: 760 } });
+  const page = await browser.newPage({ viewport: { width: columns * (width + 18) + 54, height: 390 } });
   try {
     const figures = cards.map(([file, label]) => {
       const data = readFileSync(file).toString("base64");
@@ -185,6 +189,8 @@ async function gallery(browser) {
       await toggle(page, "Results safe-area preview").check();
       await press(page, "Skip to final composition");
       await screenshot(page, `results-${device}`);
+      await environment(page, "emerald");
+      await fill(page, "time-of-day", 830);
       await clearWeather(page);
       for (const id of Object.keys(archetypes)) {
         await select(page, "mountain-archetype", id);

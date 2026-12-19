@@ -1,66 +1,12 @@
 # DailyPeak — Testing and Balancing
 
-**Document:** `16-testing-and-balancing.md`  
-**Version:** 1.0  
-**Status:** Product specification; numerical targets and implementation
-choices provisional unless explicitly approved.  
-**Index:** [README](README.md)
+**Version:** 2.0  
+**Status:** Gameplay formats approved; numerical balance and unresolved rule defaults proposed.
 
-## Playtest design
+## Playtest
+30–50 diverse players over seven days; test on physical phones and desktop. Compare Base 10/15/20s and plausible-wrong rule; Ridge 45/60s, cap 10 vs alternatives, net threshold 5, penalty −1, Rope cap 10; Summit 30/45/60s, threshold 3 and selection cap 5. Change one variable at a time, version rulesets. Test whether delayed reveals feel rewarding or unfair, and whether impossible distinctions are clear. 
 
-Recruit 30–50 varied casual/expert, mobile/desktop, international and
-accessibility users. Seven consecutive Mountains. Observe behaviour and
-interview after runs; do not rely on compliments. Compare 45/50/60s,
-Rope caps, confirmation UI, difficulty, route vs fixed, share formats
-and ghost vs ordinary comparison. Separate experimental rulesets in
-rankings.
+## Metrics and acceptance
+Provisional targets completion 85%+, Base advance 80–90%, Ridge pass 65–80%, Summit pass 45–65%, overall Peak 25–45%, D1 40%+, D7 20%+, share intent 15%+, session 2–4 min; hypotheses not benchmarks. Measure wrong/duplicate/ambiguous rates, edits, lock timing, bank, reveal skips, frustration and category bias. Test all stage outcomes, empty timeout, max guesses, 5 true/5 false validation, lock races, no pre-lock leaks, reload during reveal, UTC reset, offline, reduced motion, keyboard, screen reader, mobile FPS and ghost privacy. Verify final camera height independent of reveal order; no floating mountain. No launch until rules and content throughput approved.
 
-## Provisional targets
-
-| Metric                        | Initial target |
-|-------------------------------|----------------|
-| Started runs reaching outcome | 85%+           |
-| Base Camp pass                | 80–90%         |
-| Ridge pass among attempts     | 65–80%         |
-| Summit pass among attempts    | 45–65%         |
-| Overall Peak                  | roughly 25–45% |
-| Next-day retention            | 40%+           |
-| Seven-day retention           | 20%+           |
-| Share initiation              | 15%+           |
-| Median session                | 2–4 min        |
-
-These are hypotheses, not benchmarks; conditional stage targets imply
-roughly 23–47% overall if all qualifiers continue.
-
-## Test matrix
-
-Gameplay: all routes, all failures, 5/10 and 10/10, Rope 0/7/10,
-deadline, double submit, reload, background, midnight. Matching:
-aliases, typos, collisions, duplicate, unrelated input, IME, no prefix
-leak. UI: small phones, keyboard, long text, accessibility, reduced
-motion. Environment: typing independent of correctness, no blocking,
-hidden tab, low power, transitions. Content: source, ties, dates,
-aliases, publication and backup. Social: ghost timing, no spoilers,
-invalid link, sample threshold, ties, replay exclusions.
-Privacy/security: future content, admin access, rate limits, raw input
-handling.
-
-## Metrics and decisions
-
-Track abandonment, stage pass, score, active time, Rope, route
-distribution, input rejection, correction rate, content production time,
-return after failure/success, sharing and challenge conversion.
-Investigate mobile typing frustration and selection bias. Iterate only
-on evidence; avoid treating small beta as proof of market fit.
-
-## Acceptance
-
-No critical gameplay or accessibility blocker before launch; document
-known defects, test evidence and decisions. Exact performance thresholds
-beyond proposed targets remain open.
-
-## Related specifications
-
-See the [documentation index](README.md) for owning documents and
-dependencies. Core gameplay owns scoring and timing; accessibility owns
-mode exceptions; roadmap owns release scope.
+See [documentation index](README.md). Core Gameplay owns rules.

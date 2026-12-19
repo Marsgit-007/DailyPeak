@@ -1,7 +1,7 @@
 # DailyPeak — Product Vision
 
 **Document:** `01-product-vision.md`  
-**Version:** 1.0  
+**Version:** 2.0  
 **Status:** Product specification; numerical targets and implementation
 choices provisional unless explicitly approved.  
 **Index:** [README](README.md)
@@ -9,15 +9,14 @@ choices provisional unless explicitly approved.
 ## Vision
 
 DailyPeak is a free, English-language, mobile-first daily browser trivia
-game. One shared Mountain worldwide contains five factual ranked Top-10
-lists: two Base Camp choices, two Ridge choices and one compulsory
+game. One shared Mountain worldwide contains five mixed-format trivia challenges: two Base Camp choices, two Ridge choices and one compulsory
 Summit. Four routes converge on the same final challenge. Players recall
 answers, manage time and compare climbs. Inspired by Tenable, Wordle and
 Connections; creator-friendly growth is a hypothesis, not a proven
 outcome.
 
 **Brand:** DailyPeak. **Emotional identity:** A Daily Ascent. **Gameplay
-identity:** Choose. Guess. Climb. Challenge. **Hook:** One Mountain.
+identity:** Deduce. Recall. Judge. Conquer. **Hook:** One Mountain.
 Three stages. Four routes. Can you Peak today?
 
 ## Audience and experience
@@ -31,8 +30,7 @@ personal improvement and friendly competition drive return visits.
 
 ## Product pillars
 
-- Accessible, fast and fair recall-based trivia; no paid advantage or
-  negative scoring.
+- Accessible, fast and fair deduction, recall and judgement; no paid advantage; bounded wrong-answer penalties.
 - Meaningful subject choices and a common Summit; no branching Summit or
   difficulty multipliers.
 - Alpine Minimalism and a Living Mountain: calm, premium, original

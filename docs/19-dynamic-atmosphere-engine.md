@@ -1,7 +1,7 @@
 # DailyPeak --- Dynamic Atmosphere Engine
 
 **Document:** `19-dynamic-atmosphere-engine.md`\
-**Version:** 1.1\
+**Version:** 2.0\
 **Status:** User-approved evolving-environment direction; detailed scenarios, timings and implementation choices proposed.\
 **Related:** [Visual Identity](03-visual-identity.md), [Living Mountain](04-living-mountain.md), [UI/UX](05-ui-ux-design.md), [Audio](06-audio-design.md), [Architecture](13-technical-architecture.md), [Roadmap](15-development-roadmap.md).
 
@@ -79,9 +79,9 @@ These are example scenarios, not mandatory daily schedules. Titles may optionall
 1.  Seeded world: geometry, biome, starting palette and scenario timeline.
 2.  Natural evolution: elapsed active presentation time controls sky, weather, celestial objects and ambient life.
 3.  Elevation and progress: camera ascent, vegetation density, horizon, cloud-relative height and climber position.
-4.  Gameplay reactions: short impulses for typing, confirmed answers, qualification, Rope, urgency and terminal outcomes (document 04).
+4.  Gameplay reactions: short impulses for typing, revealed answers, qualification, Rope, urgency and terminal outcomes (document 04).
 
-Compose in that order. Blend bounded reaction offsets over the current natural baseline. Decay back to the evolving baseline, never the initial state. Correctness is not exposed before confirmation. Incorrect guesses cause only a brief disturbance, not sustained bad weather. Terminal outcomes settle gameplay reactions while preserving a beautiful scene. No environmental event changes time allowance, score, answer validity or route difficulty.
+Compose in that order. Blend bounded reaction offsets over the current natural baseline. Decay back to the evolving baseline, never the initial state. Correctness is not exposed before post-lock reveal. Incorrect guesses cause only a brief disturbance, not sustained bad weather. Terminal outcomes settle gameplay reactions while preserving a beautiful scene. No environmental event changes time allowance, score, answer validity or route difficulty.
 
 ## 6. Timeline and interpolation
 
@@ -119,7 +119,7 @@ Build a standalone environment-only page using the intended production modules, 
 -   At least three visually distinct journeys evolve smoothly without scene resets.
 -   Weather, light, altitude and gameplay reactions blend independently.
 -   Reaction decay returns to current baseline; rapid events do not accumulate unbounded effects.
--   Typing cannot reveal answer correctness; only confirmed events affect progress.
+-   Typing cannot reveal answer correctness; only post-lock reveal events affect progress.
 -   Parallax remains coherent at mobile and desktop sizes; no empty layer edges.
 -   UI remains legible across all approved atmospheres and keyboard states.
 -   Reduced motion, mute and static fallback preserve gameplay.
@@ -129,3 +129,7 @@ Build a standalone environment-only page using the intended production modules, 
 ## 14. Production scope and open decisions
 
 Sandbox first, then overlay mockups and playable vertical slice. Essential natural evolution and reactive feedback are core identity; elaborate rare events and expanded asset libraries can follow later. Theoretical preset combinations are not a content target: compatibility and visual quality matter more. Final art assets, rendering approach, keyframe timings, event frequencies, audio mix and performance budgets remain subject to sandbox testing. No game code or licensed production assets are supplied by this specification.
+
+## V2 gameplay integration (normative)
+
+V2 integration: natural timeline remains independent of gameplay. Only neutral input activity before lock; post-lock reveal impulses for correct/wrong/duplicate, final qualification, Ridge Rope and terminal outcomes. Camera uses continuous grounded main mountain; clouds pass in front and below during finale. No weather-induced difficulty or validity leakage.
