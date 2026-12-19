@@ -58,6 +58,19 @@ export function bindMountainLight(svg: SVGSVGElement, archetype: MountainArchety
       colors[`top-${face}`] = lit(rock, facing[face], shade, .92);
       colors[`toe-${face}`] = lit(tint(rock, foot, .61), facing[face], shade + .15, .03);
     }
+    if (targets.has("alpine-rock")) {
+      const air = tint(light.sky[1], light.mist, .54);
+      colors["alpine-rock"] = tint(lit([120, 138, 146], -.49, .18, .92), air, .10 + light.haze * .18);
+      colors["alpine-wall"] = lit([105, 127, 130], .52, .38, .76);
+      colors["alpine-shadow"] = lit([79, 105, 113], .78, .49, .50);
+      colors["alpine-shoulder"] = tint(lit([103, 130, 133], .15, .34, .66), air, .14 + light.haze * .23);
+      colors["alpine-foot"] = lit([78, 113, 105], -.20, .41, .19);
+      colors["alpine-meadow"] = lit([132, 147, 112], -.62, .23, .15);
+      colors["alpine-ledge"] = lit([144, 153, 144], -.37, .29, .60);
+      colors["alpine-snow"] = tint(colors.snowTop, air, .10 + light.haze * .17);
+      colors["alpine-ice"] = tint(colors.snowBase, colors["alpine-wall"], .23 + light.haze * .19);
+      colors.life = lit([49, 88, 72], 0, .63, .1);
+    }
     // Avoid repainting the large faces for small colour changes during overlapping heavy precipitation.
     const lastPaint = previousColors;
     if (!immediate && lastPaint && paintKeys.every((key) => {
@@ -94,34 +107,104 @@ function MountainObject({ object }: { object: LocalObject }) {
   </g>;
 }
 
+function AlpineSurfaces({ alpine, height, snowVisible, id, ground }: {
+  alpine: NonNullable<MountainGeometry["alpine"]>; height: number; snowVisible: boolean; id: string; ground: string;
+}) {
+  const gradient = (key: string) => `url(#${id}-${key})`;
+  return <>
+    <defs>
+      <clipPath id={`${id}-shape`}><path d={alpine.outline} /></clipPath>
+      <linearGradient id={`${id}-stone`} gradientUnits="userSpaceOnUse" x2="0" y1={-height} y2={height * .24}>
+        <stop stopColor="#A1AFB0" data-mountain-paint="alpine-rock" />
+        <stop offset=".57" stopColor="#7C9390" data-mountain-paint="alpine-shoulder" />
+        <stop offset=".82" stopColor="#52766A" data-mountain-paint="alpine-foot" />
+        <stop offset="1" stopColor="#3e5656" data-paint-stop-color="--mountain-ground-floor" />
+      </linearGradient>
+      <linearGradient id={`${id}-shoulder`} gradientUnits="userSpaceOnUse" x2="0" y1={-height * .77} y2={-height * .09}>
+        <stop stopColor="#7C9390" data-mountain-paint="alpine-shoulder" />
+        <stop offset=".58" stopColor="#7C9390" data-mountain-paint="alpine-shoulder" />
+        <stop offset="1" stopColor="#7C9390" stopOpacity="0" data-mountain-paint="alpine-shoulder" />
+      </linearGradient>
+      <linearGradient id={`${id}-wall`} gradientUnits="userSpaceOnUse" x1="50" x2="300" y1={-height} y2={-height * .15}>
+        <stop stopColor="#85989B" data-mountain-paint="alpine-wall" />
+        <stop offset=".58" stopColor="#577479" data-mountain-paint="alpine-shadow" />
+        <stop offset="1" stopColor="#52766A" stopOpacity="0" data-mountain-paint="alpine-foot" />
+      </linearGradient>
+      {snowVisible && <linearGradient id={`${id}-snow`} gradientUnits="userSpaceOnUse" x2="100"
+        y1={-height * .99} y2={-height * .64}>
+        <stop stopColor="#E1E5DE" data-mountain-paint="alpine-snow" />
+        <stop offset="1" stopColor="#9CAFB5" data-mountain-paint="alpine-ice" />
+      </linearGradient>}
+    </defs>
+    <path d={ground} fill={gradient("stone")} data-ground-outline="" />
+    <g clipPath={gradient("shape")}>
+      <path d={alpine.westFace} fill={gradient("wall")} opacity={alpine.relief * .53} />
+      <path d={alpine.eastFace} fill={gradient("wall")} opacity={alpine.relief} />
+      <path d={alpine.shoulder} fill={gradient("shoulder")} opacity={alpine.relief * .69} />
+      {snowVisible && <g data-ascent-snow="">
+        <path d={alpine.snow + alpine.drift} fill={gradient("snow")} opacity={alpine.snowOpacity} />
+        <path d={alpine.snowRib} fill="#85989B" data-mountain-paint="alpine-wall" opacity={.40 + alpine.relief * .22} />
+      </g>}
+      {alpine.details && <path d={alpine.details} fill="#577479" data-mountain-paint="alpine-shadow" opacity={alpine.relief * .30} />}
+      <path d={alpine.ledge} fill="#91A097" data-mountain-paint="alpine-ledge" opacity={.36 + alpine.relief * .30} />
+    </g>
+  </>;
+}
+
+function LowerTerrain({ world, id }: { world: MountainGeometry; id: string }) {
+  const { ground, height, anchors: { base } } = world;
+  const key = world.alpine ? "alpine-meadow" : "ledge";
+  return <g data-ground-cover="">
+    <defs>
+      <radialGradient id={`${id}-meadow`} gradientUnits="userSpaceOnUse"
+        cx={base.x - height * .095} cy={-base.elevation + height * .05} r={height * .38}>
+        <stop stopColor="#82967a" data-mountain-paint={key} stopOpacity=".74" />
+        <stop offset=".46" stopColor="#82967a" data-mountain-paint={key} stopOpacity=".45" />
+        <stop offset="1" stopColor="#82967a" data-mountain-paint={key} stopOpacity="0" />
+      </radialGradient>
+      <linearGradient id={`${id}-valley-bed`} gradientUnits="userSpaceOnUse" x2="0"
+        y1={-height * .03} y2={height * .37}>
+        <stop stopColor="#607973" data-paint-stop-color="--mountain-ground-slope" />
+        <stop offset="1" stopColor="#3e5656" data-paint-stop-color="--mountain-ground-floor" />
+      </linearGradient>
+    </defs>
+    <path d={ground.meadow} fill={`url(#${id}-meadow)`} />
+    <path d={ground.foreground} fill={`url(#${id}-valley-bed)`} data-ground-foreground="" />
+    <path d={ground.valleyFold} fill="#233d3f" data-paint-fill="--mountain-ground-shade" opacity=".29" />
+  </g>;
+}
+
 const MountainArtwork = memo(function MountainArtwork({ world, objects, vegetation, snowVisible, id }: {
   world: MountainGeometry; objects: LocalObject[]; vegetation: boolean; snowVisible: boolean; id: string;
 }) {
   const clip = `url(#${id}-shape)`;
   const gradient = (name: string) => `url(#${id}-${name})`;
   return <>
+    <path d={world.outline} fill="none" data-mountain-outline="" />
+    {world.alpine ? <AlpineSurfaces alpine={world.alpine} height={world.height} ground={world.ground.outline}
+      snowVisible={snowVisible} id={id} /> : <>
     <defs>
       {snowVisible && <clipPath id={`${id}-shape`}><path d={world.outline} /></clipPath>}
       {world.faces.map((_, i) => <linearGradient key={i} id={`${id}-face-${i}`} gradientUnits="userSpaceOnUse"
-        x1="0" x2="0" y1={-world.height * .91} y2="0">
+        x1="0" x2="0" y1={-world.height * .91} y2={-world.height * .008}>
         <stop stopColor={["#A6AEA9", "#869797", "#70848D", "#93A39F"][i]} data-mountain-paint={`top-${i}`} />
-        <stop offset="1" stopColor={["#617C72", "#506A64", "#405A58", "#58756B"][i]} data-mountain-paint={`toe-${i}`} />
+        <stop offset=".78" stopColor={["#617C72", "#506A64", "#405A58", "#58756B"][i]} data-mountain-paint={`toe-${i}`} />
+        <stop offset="1" stopColor="#506A64" stopOpacity="0" data-mountain-paint={`toe-${i}`} />
       </linearGradient>)}
       <linearGradient id={`${id}-slope`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={-world.height * .23} y2={world.height * .10}>
         <stop stopColor="#648070" data-mountain-paint="foot" />
-        <stop offset="1" stopColor="#3E5954" data-mountain-paint="basin" />
+        <stop offset="1" stopColor="#3e5656" data-paint-stop-color="--mountain-ground-floor" />
       </linearGradient>
       {snowVisible && <linearGradient id={`${id}-snow`} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={-world.height} y2={-world.height * .55}>
         <stop stopColor="#F4F0E6" data-mountain-paint="snowTop" />
         <stop offset="1" stopColor="#BBCAD0" data-mountain-paint="snowBase" />
       </linearGradient>}
     </defs>
-    <path d={world.outline} fill="none" data-mountain-outline="" />
+    <path d={world.ground.outline} fill={gradient("slope")} data-ground-outline="" />
     {world.faces.map((d, i) => <path key={i} d={d} fill={gradient(`face-${i}`)} stroke={gradient(`face-${i}`)} strokeWidth=".55" />)}
-    <path d={world.foot} fill={gradient("slope")} />
     {world.pale && <path d={world.pale} fill="#E8E9DF" opacity=".055" />}
     {world.dark && <path d={world.dark} fill="#24343F" opacity=".09" />}
-    {snowVisible && <g clipPath={clip}>
+    {snowVisible && <g clipPath={clip} data-ascent-snow="">
         <path d={world.snow} fill={gradient("snow")} opacity={Math.min(1, .84 + world.coverage * .2)} />
         <path d={world.drift} fill={gradient("snow")} opacity=".79" />
         {[1, 2].map((face) => <g key={face}>
@@ -131,7 +214,10 @@ const MountainArtwork = memo(function MountainArtwork({ world, objects, vegetati
         <path d={world.exposed} fill={gradient("face-1")} opacity=".81" />
     </g>}
     <path d={world.ledges} fill="#849488" data-mountain-paint="ledge" opacity=".46" />
-    <path d={world.trail} fill="none" stroke="#C5BEA6" strokeWidth="1.25" strokeOpacity=".34" strokeLinejoin="round" />
+    </>}
+    <LowerTerrain world={world} id={id} />
+    <path d={world.trail} fill="none" stroke="#C5BEA6" strokeWidth={world.alpine ? .85 : 1.25}
+      strokeOpacity={world.alpine ? .28 : .34} strokeLinecap={world.alpine ? "round" : undefined} strokeLinejoin="round" />
     <g fill="#64757A" data-mountain-paint="stone">
       {objects.filter((object) => object.kind === "rock").map((object, i) => <MountainObject key={i} object={object} />)}
     </g>
@@ -143,18 +229,43 @@ const MountainArtwork = memo(function MountainArtwork({ world, objects, vegetati
   </>;
 });
 
-export function MainMountain({ world, camera, vegetation, snowVisible }: {
-  world: MountainGeometry; camera: WorldCamera; vegetation: boolean; snowVisible: boolean;
+function SummitLandmarks({ world, flag, route }: { world: MountainGeometry; flag: boolean; route: boolean }) {
+  const unit = world.height / 940;
+  const routePath = useMemo(() => `M${world.route.map(drawPoint).join("L")}`, [world]);
+  return <g data-reveal-landmarks="" display="none">
+    {route && <g data-reveal-route="" opacity="0" fill="none" stroke="#eee3cd">
+      <path d={routePath} strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      {elevationZones.map(({ id }) => <circle key={id} cx={world.anchors[id].x} cy={-world.anchors[id].elevation}
+        r={2.7 * unit} fill="#eee3cd" stroke="#5b5a56" strokeWidth=".65" vectorEffect="non-scaling-stroke" />)}
+    </g>}
+    <g transform={`translate(${drawPoint(world.anchors.summit)}) scale(${unit})`}>
+      <path data-reveal-highlight="" opacity="0" d="M-13 10Q-6 3 0 0L9 6Q3 5 0 3Z" fill="#f1dfba" />
+      {flag && <g data-reveal-flag="" fill="none" opacity="0">
+        <path d="M0 1V-23" stroke="#514a45" strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M1.3 0V-23" stroke="#ebdccc" strokeWidth=".7" />
+        <g transform="translate(0 -23)">
+          <path data-reveal-pennant="" d="M1 0Q8 -1 13 2Q17 4 22 3L17 7Q8 8 1 9Z"
+            fill="#d59a85" stroke="#eee0cb" strokeOpacity=".5" strokeWidth=".48" />
+        </g>
+      </g>}
+    </g>
+  </g>;
+}
+
+export function MainMountain({ world, camera, vegetation, snowVisible, ascent, flag, route }: {
+  world: MountainGeometry; camera: WorldCamera; vegetation: boolean; snowVisible: boolean; ascent: boolean;
+  flag: boolean; route: boolean;
 }) {
   const id = useId();
-  const objects = useMemo(() => world.objects.filter((object) => {
+  const objects = useMemo(() => ascent ? world.objects : world.objects.filter((object) => {
     const { x, y } = project(camera, object.point);
     const top = y - object.size * camera.scale * 1000 / camera.height;
     return x > -145 && x < 1145 && y > -85 && top < 1085;
-  }), [world, camera]);
+  }), [world, camera, ascent]);
   const artwork = (
     <g transform={cameraTransform(camera)} data-mountain-camera="">
       <MountainArtwork world={world} id={id} vegetation={vegetation} objects={objects} snowVisible={snowVisible} />
+      <SummitLandmarks world={world} flag={flag} route={route} />
     </g>
   );
   const isolated = camera.width >= 800 && camera.width / camera.height > 1.15;
@@ -189,7 +300,7 @@ export function MountainOverlays({ world, camera, guides }: {
       </g>
       {guides.zones && elevationZones.map(({ id, name, high }) => {
         const point = project(camera, { x: left, elevation: high * world.height });
-        return <text key={id} transform={labelTransform(Math.max(24, point.x), point.y)} x="7" y="15">{name}</text>;
+        return <text key={id} data-zone-label={id} transform={labelTransform(Math.max(24, point.x), point.y)} x="7" y="15">{name}</text>;
       })}
       {guides.route && elevationZones.map(({ id, name }) => {
         const point = project(camera, world.anchors[id]);

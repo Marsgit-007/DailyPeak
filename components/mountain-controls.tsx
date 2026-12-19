@@ -2,7 +2,7 @@
 
 import { Mountain, Shuffle } from "lucide-react";
 import type { CSSProperties } from "react";
-import { mountainArchetypes, type MountainSpec } from "../environment/main-mountain";
+import { alpineTreatments, defaultAlpineTreatment, mountainArchetypes, type AlpineTreatment, type MountainSpec } from "../environment/main-mountain";
 import { cameraPresets, defaultCamera, type CameraSettings } from "../environment/mountain-camera";
 import type { MountainGuides } from "../environment/main-mountain-renderer";
 import { InspectorSection } from "./inspector-section";
@@ -58,7 +58,7 @@ export function MountainControls({ spec, camera, guides, visible, show, update, 
       <input id="mountain-visible" type="checkbox" role="switch" checked={visible} onChange={(event) => show(event.target.checked)} />
     </label>
     <div className="seed-field mountain-field">
-      <label htmlFor="mountain-framing">Camera framing</label>
+      <label htmlFor="mountain-framing">Development framing</label>
       <select id="mountain-framing" value={camera.framing}
         onChange={(event) => aim({ ...defaultCamera, framing: event.target.value as CameraSettings["framing"] })}>
         {Object.entries(cameraPresets).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
@@ -71,6 +71,13 @@ export function MountainControls({ spec, camera, guides, visible, show, update, 
         {Object.entries(mountainArchetypes).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
       </select>
     </div>
+    {spec.archetype === "alpine" && <div className="seed-field mountain-field">
+      <label htmlFor="mountain-treatment">Alpine treatment</label>
+      <select id="mountain-treatment" value={spec.treatment ?? defaultAlpineTreatment}
+        onChange={(event) => update({ treatment: event.target.value as AlpineTreatment })}>
+        {Object.entries(alpineTreatments).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+      </select>
+    </div>}
     <div className="seed-field mountain-field">
       <label htmlFor="mountain-seed">Mountain seed</label>
       <input id="mountain-seed" value={spec.seed} maxLength={40} spellCheck={false} autoComplete="off"

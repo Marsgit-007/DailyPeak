@@ -56,12 +56,18 @@ export function fogAmounts(frame: WeatherFrame, options: WeatherOptions) {
 const wrap = (value: number, period: number) => ((value % period) + period) % period;
 const ease = (value: number) => smooth(clamp(value));
 const fmt = (value: number) => value.toFixed(1);
+const valleyCenters = [245, 790, 560] as const;
+
+export type CameraAtmosphere = {
+  elevation: number; position: number; clouds: "off" | "weather" | "curated";
+  reveal?: { crossing: number; distance: number; intensity: number; air: number; banks: [number, number, number] };
+};
 
 export function bindFogBanks(svg: SVGSVGElement, banks: Bank[], portrait: number, buffer?: ReturnType<typeof bindFogBuffer>) {
   const elements = [...svg.querySelectorAll<SVGGElement>("[data-fog-bank]")];
   const gradient = svg.querySelector<SVGRadialGradientElement>("[data-fog-paint]")!;
   let previousColor = "";
-  return (frame: WeatherFrame, options: WeatherOptions, state: LightingState, reduced: boolean) => {
+  return (frame: WeatherFrame, options: WeatherOptions, state: LightingState, reduced: boolean, camera?: CameraAtmosphere) => {
     const { foreground, near } = fogAmounts(frame, options);
     const { scale, speed, turbulence, coverage, lighting, nearEnabled } = options.fogLayers;
     const event = frame.event;
@@ -69,6 +75,16 @@ export function bindFogBanks(svg: SVGSVGElement, banks: Bank[], portrait: number
       && nearEnabled && options.profiling.cameraFog ? event : null;
     const progress = cue ? clamp((cue.age + 0.38) / weatherEventLength[cue.kind]) : 0;
     const eventOpacity = Math.min(0.985, intensityGain(options.intensity) * 1.13);
+    const climb = camera?.elevation ?? 0;
+    const cloudHeight = camera?.clouds === "curated" ? 1.38 : 1.08 + frame.state.fogHeight * .71;
+    const cloudDistance = (camera?.position ?? 0) - cloudHeight;
+    const cloudStrength = camera?.clouds === "curated" ? .75
+      : clamp((frame.state.cover - .47) * 1.26 + frame.state.fog * .54) * .62;
+    const reveal = camera?.reveal;
+    const climate = clamp((frame.state.cover - .29) * .83 + frame.state.fog * .83 + frame.state.storm * .18);
+    const crossing = !reduced && camera && camera.clouds !== "off" && nearEnabled && options.profiling.cameraFog
+      ? reveal ? (options.effects.fog ? reveal.crossing * reveal.intensity * climate : 0)
+        : cloudStrength * ease(1 - Math.abs(cloudDistance) / .36) : 0;
     const lit = tint(tint(state.mist, state.sunColor, clamp(state.sun.glow * 0.71)),
       state.moonColor, clamp(state.moon.glow * 0.88 + (1 - state.ambient) * 0.14));
     const neutral = tint([117, 132, 158], [226, 228, 218], state.ambient);
@@ -96,6 +112,27 @@ export function bindFogBanks(svg: SVGSVGElement, banks: Bank[], portrait: number
       let x = wrap(bank.center + wind + (nearLayer ? 15 : 6) * motion + wobble * 100 + margin, 1000 + 2 * margin) - margin;
       let y = bank.rise + 54 * wobble + Math.sin(frame.driftY * 0.37 + bank.phase) * 55 * tempo;
       let strength = (nearLayer ? near : foreground) * (0.92 + wobble * 0.17);
+      if (!nearLayer) {
+        y += climb * 284;
+        if (reveal && options.effects.fog) {
+          y = mix(y, reveal.banks[index] + wobble * 60, reveal.air);
+          x = mix(x, valleyCenters[index] + wobble * 96 + Math.sin(frame.driftX * .72 + bank.phase) * 112, reveal.air * .62);
+          width *= 1 + reveal.air * (index === 1 ? .52 : .25);
+          height *= 1 - reveal.air * (index === 2 ? .27 : .14);
+          strength = Math.max(strength, climate * reveal.air * (.17 + reveal.intensity * .39) * (1 - index * .19));
+        }
+      } else if (reveal) {
+        y += reveal.air * 530;
+        strength *= 1 - reveal.air * .84;
+      }
+      if (nearLayer && crossing > .002) {
+        const rank = index - 3;
+        x = mix(x, 290 + rank * 210 + wobble * 130, crossing);
+        y = mix(y, 210 + rank * 265 + (reveal?.distance ?? cloudDistance) * 1240, Math.min(1, crossing * 1.8));
+        width *= 1 + crossing * .54;
+        height *= 1 + crossing * .72;
+        strength = Math.max(strength, crossing * (1 - Math.abs(rank - 1) * .12));
+      }
       if (nearLayer && cue) {
         const rank = index - 3;
         const phase = cue.kind === "emerge" ? ease(progress) : progress;
@@ -134,6 +171,6 @@ export function bindFogBanks(svg: SVGSVGElement, banks: Bank[], portrait: number
         if (nearLayer && x > 53 && x < 947 && y > -190 && y < 980) occlusion = Math.max(occlusion, alpha);
       }
     }
-    return { active, occlusion };
+    return { active, occlusion, crossing };
   };
 }

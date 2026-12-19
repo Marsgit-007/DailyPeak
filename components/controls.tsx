@@ -10,6 +10,8 @@ import { InspectorSection } from "./inspector-section";
 import { EnvironmentPicker, WeatherControls, type WeatherControlsProps } from "./weather-controls";
 import { EnvironmentDiagnostics } from "./environment-diagnostics";
 import { MountainControls, type MountainControlsProps } from "./mountain-controls";
+import { CinematicControls, type CinematicControlsProps } from "./cinematic-controls";
+import { SummitRevealControls, type RevealControlsProps } from "./summit-reveal-controls";
 
 type NumericSetting = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
 type SliderSpec = { key: NumericSetting; label: string; min: number; max: number; unit?: string };
@@ -67,6 +69,8 @@ type ControlsProps = {
   timeline: TimelineControlsProps;
   weather: WeatherControlsProps;
   mountain: MountainControlsProps;
+  cinematic: CinematicControlsProps;
+  reveal: RevealControlsProps;
   update: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
   selectPalette: (palette: PaletteId) => void;
   setSkyStop: (index: number, value: string) => void;
@@ -74,7 +78,7 @@ type ControlsProps = {
   reset: () => void;
 };
 
-export function Controls({ settings, hidden, timeline, weather, mountain, update, selectPalette, setSkyStop, regenerate, reset }: ControlsProps) {
+export function Controls({ settings, hidden, timeline, weather, mountain, cinematic, reveal, update, selectPalette, setSkyStop, regenerate, reset }: ControlsProps) {
   const sky = settings.sky ?? palettes[settings.palette].sky;
   const manual = timeline.mode === "manual";
   const renderSlider = (spec: SliderSpec) => <Slider key={spec.key} spec={spec}
@@ -86,6 +90,8 @@ export function Controls({ settings, hidden, timeline, weather, mountain, update
         <div><h2 id="inspector-title">Environment</h2><p>Landscape controls</p></div>
       </header>
       <div className="inspector-scroll" tabIndex={0} aria-label="Environment settings" role="region">
+        <CinematicControls {...cinematic} hidden={hidden} />
+        <SummitRevealControls {...reveal} hidden={hidden} />
         <MountainControls {...mountain} />
         <EnvironmentPicker {...weather} />
         <EnvironmentDiagnostics {...weather} hidden={hidden} />

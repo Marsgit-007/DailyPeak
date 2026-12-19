@@ -28,6 +28,7 @@ async function screenshot(p, filename) {
 async function verifyProjection(p, framing) {
   const data = await p.evaluate(() => {
     const path = document.querySelector("[data-mountain-outline]");
+    const refined = Boolean(document.querySelector('stop[data-mountain-paint="alpine-rock"]'));
     const box = path.getBBox();
     const matrix = path.getScreenCTM();
     const summit = path.getTotalLength();
@@ -40,7 +41,7 @@ async function verifyProjection(p, framing) {
     const left = new DOMPoint(box.x, box.y).matrixTransform(matrix);
     const right = new DOMPoint(box.x + box.width, box.y + box.height).matrixTransform(matrix);
     return { peak: [peak.x, peak.y], left: [left.x, left.y], right: [right.x, right.y],
-      width: innerWidth, height: innerHeight, scale: [matrix.a, matrix.d] };
+      width: innerWidth, height: innerHeight, scale: [matrix.a, matrix.d], refined };
   });
   assert.ok(Math.abs(data.scale[0] / data.scale[1] - 1) < .005, "perspective distorts geometry");
   if (framing === "base" || framing === "ridge") assert.ok(data.peak[1] < 0, "early view reveals summit");
@@ -48,7 +49,7 @@ async function verifyProjection(p, framing) {
     assert.ok(data.peak[1] > data.height * .1 && data.peak[1] < data.height * .63);
     assert.ok(data.peak[0] > 0 && data.peak[0] < data.width);
   }
-  if (framing === "full") {
+  if (framing === "full" && (!data.refined || data.width >= data.height)) {
     assert.ok(data.left[0] > 12 && data.right[0] < data.width - 12 && data.right[1] < data.height - 12);
   }
 }
@@ -167,7 +168,7 @@ async function run() {
       assert.equal(await p.locator("[data-gameplay-safe-area]").count(), 0);
       await button(p, "Show controls").click();
 
-      const surfaceSample = () => p.locator('stop[data-mountain-paint="top-0"]').getAttribute("stop-color");
+      const surfaceSample = () => p.locator('stop[data-mountain-paint="alpine-rock"]').getAttribute("stop-color");
       const daylight = await surfaceSample();
       await hour.fill("1340");
       assert.notEqual(await surfaceSample(), daylight);

@@ -1,0 +1,56 @@
+[
+  {
+    "label": "repeat-original",
+    "device": "mobile",
+    "scenario": "lighting",
+    "mode": "preview",
+    "seed": "04192",
+    "cpu": 4,
+    "requestedQuality": "balanced",
+    "actualQuality": "balanced",
+    "dpr": 3,
+    "sampleMs": 2916.3,
+    "fps": 30.861,
+    "median": 33.3,
+    "p95": 50,
+    "p99": 50.4,
+    "missed60": 85,
+    "artworkChanges": 0,
+    "paintFps": "31",
+    "longObserver": 0,
+    "maxLong": 0,
+    "reactCommits": 0,
+    "reactActualMs": null,
+    "heapStartMiB": 9.274,
+    "heapEndMiB": 11.238,
+    "nodes": 1206,
+    "svgNodes": 513,
+    "particles": 0,
+    "mainMsPerSec": {
+      "ScriptDuration": 126.743,
+      "LayoutDuration": 14.938,
+      "RecalcStyleDuration": 519.848,
+      "TaskDuration": 1006.1
+    },
+    "trace": {
+      "span": 2916.621,
+      "mainUtilPct": 99.217,
+      "longTasks": 0,
+      "perSecond": {
+        "prepaint": 33.347,
+        "paint": 210.83,
+        "mainCommit": 44.041,
+        "raster": 21.171,
+        "minorGC": 0.848
+      },
+      "counts": {
+        "prepaint": 90,
+        "paint": 172,
+        "mainCommit": 176,
+        "raster": 3843,
+        "minorGC": 1
+      }
+    },
+    "disable": []
+  }
+]

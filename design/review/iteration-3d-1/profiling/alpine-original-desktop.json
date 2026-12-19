@@ -1,0 +1,114 @@
+[
+  {
+    "label": "alpine-original",
+    "device": "desktop",
+    "scenario": "lighting",
+    "mode": "preview",
+    "seed": "04192",
+    "cpu": 1,
+    "requestedQuality": "high",
+    "actualQuality": "high",
+    "dpr": 1,
+    "sampleMs": 2915.9,
+    "fps": 59.673,
+    "median": 16.7,
+    "p95": 17.1,
+    "p99": 17.5,
+    "missed60": 1,
+    "artworkChanges": 0,
+    "paintFps": "60",
+    "longObserver": 0,
+    "maxLong": 0,
+    "reactCommits": 0,
+    "reactActualMs": null,
+    "heapStartMiB": 8.296,
+    "heapEndMiB": 8.105,
+    "nodes": 1209,
+    "svgNodes": 516,
+    "particles": 0,
+    "mainMsPerSec": {
+      "ScriptDuration": 63.634,
+      "LayoutDuration": 7.22,
+      "RecalcStyleDuration": 186.887,
+      "TaskDuration": 427.924
+    },
+    "trace": {
+      "span": 2921.713,
+      "mainUtilPct": 42.494,
+      "longTasks": 0,
+      "perSecond": {
+        "prepaint": 15.906,
+        "paint": 91.028,
+        "mainCommit": 21.859,
+        "raster": 55.433,
+        "minorGC": 1.203,
+        "majorGC": 12.421
+      },
+      "counts": {
+        "prepaint": 174,
+        "paint": 522,
+        "mainCommit": 348,
+        "raster": 10632,
+        "minorGC": 3,
+        "majorGC": 1
+      }
+    },
+    "disable": []
+  },
+  {
+    "label": "alpine-original",
+    "device": "desktop",
+    "scenario": "combined",
+    "mode": "preview",
+    "seed": "04192",
+    "cpu": 1,
+    "requestedQuality": "high",
+    "actualQuality": "high",
+    "dpr": 1,
+    "sampleMs": 2916.4,
+    "fps": 42.861,
+    "median": 16.7,
+    "p95": 33.5,
+    "p99": 33.8,
+    "missed60": 50,
+    "artworkChanges": 0,
+    "paintFps": "60",
+    "longObserver": 0,
+    "maxLong": 0,
+    "reactCommits": 0,
+    "reactActualMs": null,
+    "heapStartMiB": 8.529,
+    "heapEndMiB": 9.955,
+    "nodes": 1209,
+    "svgNodes": 516,
+    "particles": 301,
+    "mainMsPerSec": {
+      "ScriptDuration": 73.947,
+      "LayoutDuration": 7.79,
+      "RecalcStyleDuration": 139.597,
+      "TaskDuration": 366.474
+    },
+    "trace": {
+      "span": 2925.925,
+      "mainUtilPct": 36.103,
+      "longTasks": 0,
+      "perSecond": {
+        "raster": 52.171,
+        "prepaint": 15.728,
+        "paint": 69.984,
+        "mainCommit": 25.521,
+        "majorGC": 2.528,
+        "minorGC": 0.595
+      },
+      "counts": {
+        "raster": 7647,
+        "prepaint": 125,
+        "paint": 375,
+        "mainCommit": 250,
+        "majorGC": 1,
+        "minorGC": 2
+      }
+    },
+    "disable": []
+  }
+]

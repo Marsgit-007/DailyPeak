@@ -1,14 +1,26 @@
 ﻿import { seededRandom } from "./terrain";
 
+import { refineAlpine } from "./alpine-artwork";
+import { connectMountainGround } from "./mountain-ground";
+
 export const mountainArchetypes = {
   alpine: "Alpine Peak",
   emerald: "Emerald Giant",
   twin: "Twin Peaks",
 } as const;
 export type MountainArchetype = keyof typeof mountainArchetypes;
+export const alpineTreatments = {
+  soft: "Soft Atmospheric",
+  sculpted: "Sculpted Alpine",
+  monumental: "Monumental Minimalism",
+  original: "Task 003D reference",
+} as const;
+export type AlpineTreatment = keyof typeof alpineTreatments;
+export const defaultAlpineTreatment: AlpineTreatment = "monumental";
 
 export type MountainSpec = {
   archetype: MountainArchetype;
+  treatment?: AlpineTreatment;
   seed: string;
   height: number;
   width: number;
@@ -85,7 +97,7 @@ const profiles: Record<MountainArchetype, Profile> = {
 };
 
 export const defaultMountain: MountainSpec = {
-  archetype: "alpine", seed: "ridge-4192", height: 100, width: 100, ruggedness: 55,
+  archetype: "alpine", treatment: defaultAlpineTreatment, seed: "ridge-4192", height: 100, width: 100, ruggedness: 55,
   complexity: 55, vegetation: 58, snow: 65, snowline: 73,
 };
 
@@ -206,10 +218,6 @@ export function generateMountain(spec: MountainSpec) {
     inFace(4, 3, .45), ridge, inFace(5, 2, .43), inFace(6, 1, .63),
     inFace(7, 2, .12), inFace(8, 1, .70), inFace(9, 2, .22), summit,
   ];
-  const foot = path([
-    left[2], inFace(2, 0, .46), inFace(2, 1, .18), inFace(1, 2, .32),
-    inFace(1, 2, .82), inFace(0, 2, .73), heel[2], heel[3], heel[4], left[0],
-  ]);
   const ledges = [base, route[3], ridge, route[8]].map((p, i) => {
     const span = i === 0 ? 114 : i === 2 ? 63 : 29;
     return path([
@@ -266,11 +274,21 @@ export function generateMountain(spec: MountainSpec) {
     objects.push({ kind, point: p, size: kind === "pine" ? 12 + size * 21 : 6 + size * 9, flip: i % 2 ? -1 : 1, band: i % 3 });
   }
   objects.sort((a, b) => b.point.elevation - a.point.elevation);
-  return {
-    outline, footprint, bounds, summit, height, faces: surfaces.map((surface) => path(surface)), foot, ledges, snow, snowFloor, drift, exposed,
+  const original = {
+    outline, footprint, bounds, summit, height, faces: surfaces.map((surface) => path(surface)), ledges, snow, snowFloor, drift, exposed,
     pale: pale.join(" "), dark: dark.join(" "), objects: objects.filter((object) => footprintContains(footprint, object.point)), coverage,
     route, anchors: { base, ridge, summit },
     trail: `M${drawPoint({ x: base.x - 102, elevation: base.elevation - 12 })}Q${drawPoint({ x: base.x - 29, elevation: base.elevation - 6 })} ${drawPoint(base)}T${drawPoint({ x: base.x + 94, elevation: base.elevation - 1 })}M${drawPoint(route[7])}Q${drawPoint({ x: ridge.x - 52, elevation: ridge.elevation + 4 })} ${drawPoint(ridge)}`,
     scenic: { ridgeLookout: inFace(6, 3, .57), summitApproach: route.at(-2)! },
+  };
+  const treatment = spec.treatment ?? defaultAlpineTreatment;
+  const alpine = spec.archetype === "alpine" && treatment !== "original"
+    ? refineAlpine(treatment, spec, width, height, original.anchors, line) : undefined;
+  const ground = connectMountainGround(alpine?.rim ?? crest, base, width, height, spec.seed.trim() || defaultMountain.seed);
+  if (!alpine) return { ...original, alpine, ground };
+  return {
+    ...original, alpine, ground, outline: alpine.outline, footprint: alpine.footprint, bounds: alpine.bounds,
+    objects: alpine.objects.filter(({ point }) => footprintContains(alpine.footprint, point)),
+    snowFloor: alpine.snowFloor,
   };
 }

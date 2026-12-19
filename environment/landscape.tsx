@@ -4,17 +4,19 @@ import { memo, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CSSProperties } from "react";
 import type { LightingClock } from "./clock";
 import { bindAmbient, generateClouds, generateParticles, wildlifeTraits } from "./ambient-art";
-import { bindFogBanks, FogBankDefinitions, FogBanks, fogAmounts, makeFogBanks } from "./camera-fog";
+import { bindFogBanks, FogBankDefinitions, FogBanks, fogAmounts, makeFogBanks, type CameraAtmosphere } from "./camera-fog";
+import { ascentTarget, projectAscent, type AscentOptions, type CinematicCamera } from "./cinematic-camera";
 import { bindFogBuffer } from "./fog-buffer";
 import { PaintCadence } from "./frame-timing";
 import { Foreground } from "./foreground";
 import type { Journey } from "./journeys";
 import { cssColor, evaluateLighting, mix, moonShape, ridgeLighting, tint, type LightingState } from "./lighting";
-import { generateMountain, type MountainSpec } from "./main-mountain";
+import { drawPoint, elevationZones, type MountainArchetype, type MountainGeometry } from "./main-mountain";
 import { bindMountainLight, MainMountain, MountainOverlays, type MountainGuides } from "./main-mountain-renderer";
-import { mountainCamera, project, type CameraSettings } from "./mountain-camera";
+import { cameraTransform, mountainCamera, project, type CameraSettings } from "./mountain-camera";
 import type { Palette } from "./palettes";
 import type { LightingMode, Settings } from "./settings";
+import { phaseBlend, revealPacing, revealPhase, type RevealOptions } from "./summit-reveal";
 import { generateTerrain, seededRandom, worldSize, type Ridge } from "./terrain";
 import type { WeatherOptions, WeatherRuntime } from "./weather";
 import { weatherLighting } from "./weather-lighting";
@@ -30,9 +32,14 @@ type LandscapeProps = {
   weather: WeatherRuntime;
   weatherOptions: WeatherOptions;
   moonWildlife: boolean;
-  mountain: MountainSpec;
+  world: MountainGeometry;
+  archetype: MountainArchetype;
   mountainVisible: boolean;
   camera: CameraSettings;
+  cinematic: CinematicCamera;
+  ascent: AscentOptions;
+  reveal: RevealOptions;
+  reviewCamera: boolean;
   guides: MountainGuides;
   preview: boolean;
 };
@@ -195,6 +202,11 @@ function lightingPaint(state: LightingState, palette: Palette, terrain: Ridge[],
     paint[`--slope-${index}`] = ridge.slope;
     paint[`--base-${index}`] = ridge.base;
     paint[`--trees-${index}`] = ridge.trees;
+    if (index === terrain.length - 2) paint["--mountain-ground-slope"] = ridge.slope;
+    if (index === terrain.length - 1) {
+      paint["--mountain-ground-floor"] = ridge.base;
+      paint["--mountain-ground-shade"] = ridge.trees;
+    }
     if (index === 0) {
       paint["--solar-mist"] = ridge.sunMist;
       paint["--lunar-mist"] = ridge.moonMist;
@@ -215,17 +227,21 @@ function darkSky(state: LightingState) {
 
 export const Landscape = memo(function Landscape({
   settings, palette, mode, journey, clock, reducedMotion, weather, weatherOptions, moonWildlife,
-  mountain, mountainVisible, camera, guides, preview,
+  world: mainWorld, archetype, mountainVisible, camera, cinematic, ascent, reveal, reviewCamera, guides, preview,
 }: LandscapeProps) {
   const id = useId();
   const { seed, layers, height, ruggedness, parallax } = settings;
-  const { surface, viewport, aspect } = useCamera(parallax);
+  const { surface, viewport, aspect } = useCamera(parallax && !ascent.reduced);
   const fogSurface = useRef<HTMLCanvasElement>(null);
   const terrain = useMemo(() => generateTerrain({ seed, layers, height, ruggedness }, aspect),
     [seed, layers, height, ruggedness, aspect]);
-  const mainWorld = useMemo(() => generateMountain(mountain), [mountain]);
   const mainCamera = useMemo(() => mountainCamera(mainWorld, camera, viewport), [mainWorld, camera, viewport]);
-  const snowInView = project(mainCamera, { x: 0, elevation: mainWorld.snowFloor }).y > -85;
+  const usingAscent = mountainVisible && !reviewCamera;
+  const snowInView = usingAscent ? Number.isFinite(mainWorld.snowFloor)
+    : project(mainCamera, { x: 0, elevation: mainWorld.snowFloor }).y > -85;
+  const cameraAtmosphere = useRef<CameraAtmosphere | undefined>(undefined);
+  const ascentPath = useMemo(() => `M${Array.from({ length: 81 }, (_, i) => drawPoint(ascentTarget(mainWorld, i / 40))).join("L")}`,
+    [mainWorld]);
   const stars = useMemo(() => generateStars(seed), [seed]);
   const clouds = useMemo(() => generateClouds(seed), [seed]);
   const particles = useMemo(() => generateParticles(seed), [seed]);
@@ -235,16 +251,135 @@ export const Landscape = memo(function Landscape({
   const portrait = Math.min(1, Math.max(0, (1.15 - aspect) / 0.55));
   const lunar = moonShape(settings.moonPhase);
   const vegetation = weatherOptions.effects.vegetation ? (weatherOptions.overrides.vegetation ?? 100) / 100 : 0;
-  const farFoothill = terrain.at(-2)!;
-  const valleyBank = mountainVisible && camera.framing === "full";
-  const valleyFloor = project(mainCamera, { x: 0, elevation: -.018 * mainWorld.height }).y;
-  const overlook = mountainVisible && (camera.framing === "summit" || camera.framing === "ridge");
+  const overlook = mountainVisible && reviewCamera && (camera.framing === "summit" || camera.framing === "ridge");
   const [initial] = useState(() => {
     const state = evaluateLighting(clock.getFrame(), journey, mode, palette, settings, reducedMotion);
     const lit = weatherLighting(state, weather.getFrame().state);
     return { paint: lightingPaint(lit, palette, terrain, aspect, portrait), dark: darkSky(lit) };
   });
   const previous = useRef<Paint>(initial.paint);
+
+  useLayoutEffect(() => {
+    const svg = surface.current!;
+    const worldGroups = svg.querySelectorAll<SVGGElement>("[data-mountain-camera], [data-mountain-guides], [data-ascent-path]");
+    const mountains = svg.querySelectorAll("[data-ascent-snow]");
+    const scenery = Array.from(svg.querySelectorAll<SVGGElement>("[data-elevation-layer]"), (node) => ({
+      node, depth: Number(node.dataset.elevationLayer), foreground: node.hasAttribute("data-ascent-foreground"),
+      cloudLayer: node.dataset.revealCloudLayer,
+    }));
+    const groundCover = svg.querySelector("[data-ground-cover]");
+    const landmarks = svg.querySelector("[data-reveal-landmarks]");
+    const flag = svg.querySelector("[data-reveal-flag]");
+    const highlight = svg.querySelector("[data-reveal-highlight]");
+    const route = svg.querySelector("[data-reveal-route]");
+    const resetReveal = () => {
+      landmarks?.setAttribute("display", "none");
+      flag?.setAttribute("opacity", "0");
+      highlight?.setAttribute("opacity", "0");
+      route?.setAttribute("opacity", "0");
+      delete svg.dataset.revealPhase;
+    };
+    if (!usingAscent) {
+      cameraAtmosphere.current = undefined;
+      delete svg.dataset.ascentPosition;
+      delete svg.dataset.ascentElevation;
+      resetReveal();
+      for (const group of worldGroups) group.setAttribute("transform", cameraTransform(mainCamera));
+      for (const snow of mountains) snow.removeAttribute("display");
+      groundCover?.removeAttribute("display");
+      for (const { node } of scenery) {
+        node.removeAttribute("transform");
+        node.removeAttribute("opacity");
+      }
+      return;
+    }
+    const labels = elevationZones.map(({ id, high }) => ({
+      zone: svg.querySelector(`[data-zone-label="${id}"]`),
+      anchor: svg.querySelector(`[data-route-anchor="${id}"]`),
+      zonePoint: { x: mainWorld.bounds.left, elevation: high * mainWorld.height },
+      anchorPoint: mainWorld.anchors[id],
+    }));
+    const marker = svg.querySelector("[data-ascent-target]");
+    const base = mainWorld.anchors.base;
+    const climbHeight = mainWorld.height - base.elevation;
+    const reduced = reducedMotion || ascent.reduced;
+    const timing = revealPacing[reveal.pacing];
+    let wasRevealing = true;
+    return cinematic.subscribeFrame((frame) => {
+      const shot = projectAscent(mainWorld, frame, viewport, ascent.zoom, reveal);
+      const transform = cameraTransform(shot);
+      for (const group of worldGroups) group.setAttribute("transform", transform);
+      const revealing = frame.position > 2;
+      const progress = Math.max(0, frame.position - 2);
+      const air = phaseBlend(progress, timing.cloud * .93, timing.emerge + .17);
+      const climb = Math.max(air * .9, Math.min(1.13, (shot.target.elevation - base.elevation) / climbHeight), 0);
+      const strength = ascent.parallax / 100;
+      const drift = Math.max(-65, Math.min(65, (base.x - shot.target.x) / mainWorld.height * 124));
+      const cloudCover = revealing ? weather.getFrame().state.cover : 0;
+      for (const { node, depth, foreground, cloudLayer } of scenery) {
+        const cloudDrop = cloudLayer ? air * (85 + cloudCover * (cloudLayer === "back" ? 292 : 184)) : 0;
+        const drop = climb * 278 * strength * depth + cloudDrop + (foreground ? Math.max(0, climb - .16) * 335 : 0);
+        const offset = `translate(${(drift * strength * depth).toFixed(2)} ${drop.toFixed(2)})`;
+        if (node.getAttribute("transform") !== offset) node.setAttribute("transform", offset);
+        if (foreground) {
+          const opacity = Math.max(0, Math.min(1, 1 - (climb - .37) * 2.5)).toFixed(3);
+          if (node.getAttribute("opacity") !== opacity) node.setAttribute("opacity", opacity);
+        }
+      }
+      svg.dataset.ascentPosition = String(frame.position);
+      svg.dataset.ascentElevation = (shot.target.elevation / mainWorld.height).toFixed(4);
+      cameraAtmosphere.current = {
+        elevation: climb, position: frame.position,
+        clouds: revealing ? (reduced || reveal.reduced || !reveal.clouds ? "off" : "weather") : (reduced ? "off" : ascent.clouds),
+      };
+      if (revealing) {
+        if (landmarks?.getAttribute("display") === "none") landmarks.removeAttribute("display");
+        const phase = revealPhase(progress, timing);
+        if (svg.dataset.revealPhase !== phase) svg.dataset.revealPhase = phase;
+        const bankY = (height: number) => project(shot, { x: 0, elevation: height * mainWorld.height }).y;
+        cameraAtmosphere.current.reveal = {
+          air, intensity: reveal.intensity / 100,
+          crossing: phaseBlend(progress, timing.rise * .61, timing.rise + .08)
+            * (1 - phaseBlend(progress, timing.cloud * .87, timing.emerge + .025)),
+          distance: phaseBlend(progress, timing.recognition, timing.emerge) * .64 - .34,
+          banks: [bankY(.055), bankY(.245), bankY(.455)],
+        };
+        const entry = phaseBlend(progress, timing.pullback * .55, timing.pullback);
+        flag?.setAttribute("opacity", phaseBlend(progress, .008, timing.recognition).toFixed(3));
+        route?.setAttribute("opacity", (entry * .63).toFixed(3));
+        if (!reduced && !reveal.reduced && progress < timing.rise) {
+          const acknowledgement = phaseBlend(progress, 0, timing.recognition * .65)
+            * (1 - phaseBlend(progress, timing.recognition, timing.rise));
+          highlight?.setAttribute("opacity", (acknowledgement * .57).toFixed(3));
+        } else if (highlight?.getAttribute("opacity") !== "0") highlight?.setAttribute("opacity", "0");
+      } else if (wasRevealing) resetReveal();
+      if (reducedMotion && (revealing || wasRevealing)) weather.advance(0, weather.getFrame().progress);
+      wasRevealing = revealing;
+      const hideSnow = project(shot, { x: 0, elevation: mainWorld.snowFloor }).y < -95;
+      for (const snow of mountains) {
+        const display = hideSnow ? "none" : "inline";
+        if (snow.getAttribute("display") !== display) snow.setAttribute("display", display);
+      }
+      const showGround = project(shot, { x: 0, elevation: mainWorld.ground.detailTop }).y < 1080 ? "inline" : "none";
+      if (groundCover && groundCover.getAttribute("display") !== showGround) groundCover.setAttribute("display", showGround);
+      if (marker) {
+        marker.setAttribute("cx", String(shot.target.x));
+        marker.setAttribute("cy", String(-shot.target.elevation));
+      }
+      const labelScale = `scale(${1000 / shot.width} ${1000 / shot.height})`;
+      for (const { zone, anchor, zonePoint, anchorPoint } of labels) {
+        if (zone) {
+          const { x, y } = project(shot, zonePoint);
+          zone.setAttribute("transform", `translate(${Math.max(24, x)} ${y}) ${labelScale}`);
+        }
+        if (anchor) {
+          const { x, y } = project(shot, anchorPoint);
+          anchor.setAttribute("transform", `translate(${x} ${y}) ${labelScale}`);
+        }
+      }
+    });
+  }, [surface, usingAscent, cinematic, ascent, reveal, mainWorld, mainCamera, viewport, reducedMotion, guides, preview, snowInView,
+    terrain, weather, weatherOptions.effects.foreground]);
 
   useLayoutEffect(() => {
     const svg = surface.current!;
@@ -255,7 +390,8 @@ export const Landscape = memo(function Landscape({
     const ambient = bindAmbient(svg, clouds, terrain, particles, wildlife, aspect, portrait, viewport, query.get("particles") !== "svg");
     const cameraFog = bindFogBanks(svg, fogBanks, portrait, fogBuffer);
     const paintLighting = bindLighting(svg);
-    const paintMountain = bindMountainLight(svg, mountain.archetype);
+    const paintMountain = bindMountainLight(svg, archetype);
+    const pennant = svg.querySelector("[data-reveal-pennant]");
     const cadence = new PaintCadence();
     const rasterPixels = viewport.width * viewport.height * (window.devicePixelRatio || 1) ** 2;
     const mediumRate = rasterPixels >= 2_250_000 || (navigator.hardwareConcurrency || 8) < 6 ? 30 : 60;
@@ -268,6 +404,7 @@ export const Landscape = memo(function Landscape({
     let lastWeather: ReturnType<WeatherRuntime["getFrame"]>["state"] | undefined;
     let state = baseline;
     let initialized = false;
+    let lastAir = -1;
     return weather.subscribe((frame) => {
       const explicit = frame.presentation <= previousPresentation;
       previousPresentation = frame.presentation;
@@ -284,8 +421,15 @@ export const Landscape = memo(function Landscape({
         baseline = evaluateLighting(clockFrame, journey, mode, palette, settings, reducedMotion);
       }
       const amounts = fogAmounts(frame, weatherOptions);
-      if (baseline !== lastBaseline || frame.state !== lastWeather) {
-        const light = weatherLighting(baseline, frame.state);
+      const air = Math.round((cameraAtmosphere.current?.reveal?.air ?? 0) * 28) / 28;
+      if (baseline !== lastBaseline || frame.state !== lastWeather || air !== lastAir) {
+        const climate = frame.state;
+        const groundLight = weatherLighting(baseline, climate);
+        const sky = air ? weatherLighting(baseline, {
+          ...climate, cover: climate.cover * (1 - .61 * air), fog: climate.fog * (1 - .60 * air),
+          storm: climate.storm * (1 - .65 * air), rain: climate.rain * (1 - .65 * air),
+        }) : groundLight;
+        const light = air ? { ...sky, terrainWeather: groundLight.terrainWeather } : groundLight;
         state = { ...light, haze: Math.min(1, light.haze * amounts.distant / 0.68) };
         if (weatherOptions.profiling.lighting) {
           const paint = lightingPaint(state, palette, terrain, aspect, portrait);
@@ -301,12 +445,22 @@ export const Landscape = memo(function Landscape({
         }
         lastBaseline = baseline;
         lastWeather = frame.state;
+        lastAir = air;
       }
       if (svg.dataset.quality !== frame.quality) svg.dataset.quality = frame.quality;
       const rate = String(Math.round(paintFps));
       if (svg.dataset.paintFps !== rate) svg.dataset.paintFps = rate;
-      const report = ambient(frame, weatherOptions, state, reducedMotion, moonWildlife && weatherOptions.automatic);
-      const fog = cameraFog(frame, weatherOptions, state, reducedMotion);
+      if (pennant && cameraAtmosphere.current?.reveal) {
+        const color = cssColor(tint(tint([106, 117, 143], [211, 143, 112], state.ambient), state.sunColor, state.sun.glow * .19));
+        if (pennant.getAttribute("fill") !== color) pennant.setAttribute("fill", color);
+        const sway = reducedMotion || reveal.reduced ? 0 : frame.windX * (4 + Math.sin(frame.elapsed * 3.8) * 3);
+        const angle = `skewY(${sway.toFixed(2)})`;
+        if (pennant.getAttribute("transform") !== angle) pennant.setAttribute("transform", angle);
+      }
+      const report = ambient(frame, weatherOptions, state, reducedMotion, moonWildlife && weatherOptions.automatic, air);
+      const fog = cameraFog(frame, weatherOptions, state, reducedMotion, cameraAtmosphere.current);
+      const cloud = fog.crossing.toFixed(3);
+      if (svg.dataset.ascentCloud !== cloud) svg.dataset.ascentCloud = cloud;
       if (state.haze > 0.025) report.active.push("distant haze");
       if (fog.active > 0 && amounts.foreground > 0.025) report.active.push("foreground fog");
       if (fog.occlusion > 0.025 || (fog.active > 0 && amounts.near > 0.025)) report.active.push("near-camera fog");
@@ -314,11 +468,13 @@ export const Landscape = memo(function Landscape({
         systems: `SVG terrain${mountainVisible ? " + main mountain" : ""} · ${optionsName(svg.dataset.particleRenderer, weatherOptions.profiling.particles)} particles · ${optionsName(svg.dataset.cameraRenderer, weatherOptions.profiling.cameraFog)} camera fog` });
     });
   }, [clock, journey, mode, palette, settings, reducedMotion, terrain, aspect, portrait, surface,
-    weather, weatherOptions, clouds, particles, wildlife, moonWildlife, fogBanks, viewport, mountain, mountainVisible, snowInView]);
+    weather, weatherOptions, clouds, particles, wildlife, moonWildlife, fogBanks, viewport, archetype, mainWorld, mountainVisible,
+    snowInView, reveal.flag, reveal.reduced]);
 
   return <>
     <svg ref={surface} className="landscape" aria-hidden="true" viewBox="0 0 1000 1000"
-      preserveAspectRatio="none" style={initial.paint as CSSProperties} data-tone={initial.dark ? "dark" : "light"}>
+      preserveAspectRatio="none" style={initial.paint as CSSProperties} data-tone={initial.dark ? "dark" : "light"}
+      data-cinematic={usingAscent ? "true" : undefined}>
       <defs>
         <WeatherDefinitions id={id} />
         <FogBankDefinitions id={id} />
@@ -413,58 +569,73 @@ export const Landscape = memo(function Landscape({
               fill={`url(#${id}-wisp)`} opacity={opacity} />
           ))}
         </g>}
-        <Clouds id={id} clouds={clouds} portrait={portrait} plane={mountainVisible ? "back" : "all"} />
+      </g>
+      <g data-elevation-layer=".29" data-reveal-cloud-layer="back">
+        <g className="camera-layer" style={depthStyle(.13)} pointerEvents="none">
+          <Clouds id={id} clouds={clouds} portrait={portrait} plane={mountainVisible ? "back" : "all"} />
+        </g>
       </g>
       <g className="camera-layer" style={depthStyle(0.24)} fill="var(--weather-bird)" pointerEvents="none">
         <path data-wildlife="" d="" opacity="0" />
       </g>
       <Precipitation depth={0} />
       {terrain.map(({ depth, top, path, trees }, index) => (
-        <g key={index} className="camera-layer" style={depthStyle(0.22 + depth * 0.78)} pointerEvents="none">
-          {index > 0 && <>
-            <rect x="-100" y={top - 69} width="1200" height="223"
-              fill={`url(#${id}-valley)`} opacity={`var(--valley-${index})`} data-paint-opacity={`--valley-${index}`} />
-            <circle r="1" style={{ transform: `var(--solar-valley-position-${index})` }}
-              fill={`url(#${id}-solar-mist)`} opacity={`var(--solar-valley-${index})`}
-              data-paint-transform={`--solar-valley-position-${index}`} data-paint-opacity={`--solar-valley-${index}`} />
-            <circle r="1" style={{ transform: `var(--lunar-valley-position-${index})` }}
-              fill={`url(#${id}-lunar-mist)`} opacity={`var(--lunar-valley-${index})`}
-              data-paint-transform={`--lunar-valley-position-${index}`} data-paint-opacity={`--lunar-valley-${index}`} />
-          </>}
-          {index > 0 && <ValleyFog id={id} index={index} />}
-          <path d={path} fill={`url(#${id}-ridge-${index})`} data-ridge={index} />
-          <g fill={`var(--trees-${index})`} data-paint-fill={`--trees-${index}`} data-tree-stand="">
-            {trees.filter((tree) => tree.density < vegetation).map(({ path, x, y, band }, treeIndex) => (
-              <path key={treeIndex} data-tree="" d={path} style={{
-                transformOrigin: `${x}px ${y}px`, transform: `skewX(var(--weather-sway-${band}, 0deg))`,
-              }} />
-            ))}
+        <g key={index} data-elevation-layer={0.22 + depth * 0.78}>
+          <g className="camera-layer" style={depthStyle(0.22 + depth * 0.78)} pointerEvents="none">
+            {index > 0 && <>
+              <rect x="-100" y={top - 69} width="1200" height="223"
+                fill={`url(#${id}-valley)`} opacity={`var(--valley-${index})`} data-paint-opacity={`--valley-${index}`} />
+              <circle r="1" style={{ transform: `var(--solar-valley-position-${index})` }}
+                fill={`url(#${id}-solar-mist)`} opacity={`var(--solar-valley-${index})`}
+                data-paint-transform={`--solar-valley-position-${index}`} data-paint-opacity={`--solar-valley-${index}`} />
+              <circle r="1" style={{ transform: `var(--lunar-valley-position-${index})` }}
+                fill={`url(#${id}-lunar-mist)`} opacity={`var(--lunar-valley-${index})`}
+                data-paint-transform={`--lunar-valley-position-${index}`} data-paint-opacity={`--lunar-valley-${index}`} />
+            </>}
+            {index > 0 && <ValleyFog id={id} index={index} />}
+            <path d={path} fill={`url(#${id}-ridge-${index})`} data-ridge={index} />
+            <g fill={`var(--trees-${index})`} data-paint-fill={`--trees-${index}`} data-tree-stand="">
+              {trees.filter((tree) => tree.density < vegetation).map(({ path, x, y, band }, treeIndex) => (
+                <path key={treeIndex} data-tree="" d={path} style={{
+                  transformOrigin: `${x}px ${y}px`, transform: `skewX(var(--weather-sway-${band}, 0deg))`,
+                }} />
+              ))}
+            </g>
+            {index === Math.floor((terrain.length - 1) / 2) && <Precipitation depth={1} />}
           </g>
-          {index === Math.floor((terrain.length - 1) / 2) && <Precipitation depth={1} />}
         </g>
       ))}
       {mountainVisible && <>
-        <MainMountain world={mainWorld} camera={mainCamera} vegetation={weatherOptions.effects.vegetation} snowVisible={snowInView} />
-        {valleyBank && <g className="camera-layer" style={depthStyle(0.98)} pointerEvents="none">
-          <path d={farFoothill.path} transform={`translate(0 ${valleyFloor - farFoothill.top - 32})`} fill={`url(#${id}-ridge-${terrain.length - 2})`} />
-        </g>}
-        <g className="camera-layer" style={depthStyle(0.76)} pointerEvents="none" data-mountain-front-clouds="">
-          <Clouds id={id} clouds={clouds} portrait={portrait} plane="front" />
+        <MainMountain world={mainWorld} camera={mainCamera} vegetation={weatherOptions.effects.vegetation}
+          snowVisible={snowInView} ascent={usingAscent} flag={reveal.flag} route={reveal.route} />
+        <g data-elevation-layer=".76" data-reveal-cloud-layer="front">
+          <g className="camera-layer" style={depthStyle(0.76)} pointerEvents="none" data-mountain-front-clouds="">
+            <Clouds id={id} clouds={clouds} portrait={portrait} plane="front" />
+          </g>
         </g>
       </>}
       <FogBanks id={id} banks={fogBanks} near={false} />
-      {weatherOptions.effects.foreground && <g className="camera-layer" style={depthStyle(1.04)}
-        data-paint-var={`--trees-${terrain.length - 1}`}>
-        <g transform={overlook ? "translate(0 115)" : undefined}>
-          <Foreground seed={seed} aspect={aspect} portrait={portrait} ridge={terrain.length - 1} />
+      {weatherOptions.effects.foreground && !(reviewCamera && mountainVisible && camera.framing === "summit") &&
+        <g data-ascent-foreground="" data-elevation-layer="1.04">
+          <g className="camera-layer" style={depthStyle(1.04)} data-paint-var={`--trees-${terrain.length - 1}`}>
+            <g transform={overlook ? "translate(0 115)" : undefined}>
+              <Foreground seed={seed} aspect={aspect} portrait={portrait} ridge={terrain.length - 1} />
+            </g>
+          </g>
         </g>
-      </g>}
+      }
       <g className="camera-layer" style={depthStyle(0.68)} fill="var(--weather-bird)" pointerEvents="none">
         <path data-wildlife="" d="" opacity="0" />
       </g>
       <Precipitation depth={2} />
       <FogBanks id={id} banks={fogBanks} near />
       {mountainVisible && !preview && <MountainOverlays world={mainWorld} camera={mainCamera} guides={guides} />}
+      {usingAscent && ascent.guides && !preview && <g className="camera-layer mountain-overlay" pointerEvents="none">
+        <g data-ascent-path="" transform={cameraTransform(mainCamera)}>
+          <path d={ascentPath} fill="none" stroke="#f5efe0" strokeWidth="2" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />
+          <circle data-ascent-target="" r="5" fill="#D59A85" stroke="#24343F" strokeWidth="1" vectorEffect="non-scaling-stroke" />
+        </g>
+      </g>}
     </svg>
     <canvas className="near-fog-buffer" ref={fogSurface} width={1} height={1} aria-hidden="true" />
   </>;

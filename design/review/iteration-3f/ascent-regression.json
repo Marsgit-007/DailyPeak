@@ -1,0 +1,50 @@
+[
+  {
+    "device": "desktop",
+    "scenario": "ordinary weather",
+    "duration": 5016.2,
+    "callbacksPerSecond": 55.82,
+    "p95Ms": 17.1,
+    "p99Ms": 33.6,
+    "cameraUpdatesPerSecond": 56.02,
+    "atmospherePaintMedian": 60,
+    "quality": "high",
+    "dpr": 1
+  },
+  {
+    "device": "desktop",
+    "scenario": "combined weather",
+    "duration": 5032.9,
+    "callbacksPerSecond": 43.51,
+    "p95Ms": 33.4,
+    "p99Ms": 50,
+    "cameraUpdatesPerSecond": 43.71,
+    "atmospherePaintMedian": 53,
+    "quality": "high",
+    "dpr": 1
+  },
+  {
+    "device": "portrait",
+    "scenario": "ordinary weather",
+    "duration": 4999.5,
+    "callbacksPerSecond": 21.6,
+    "p95Ms": 66.1,
+    "p99Ms": 83.3,
+    "cameraUpdatesPerSecond": 21.8,
+    "atmospherePaintMedian": 23,
+    "quality": "balanced",
+    "dpr": 3
+  },
+  {
+    "device": "portrait",
+    "scenario": "combined weather",
+    "duration": 4949.5,
+    "callbacksPerSecond": 17.78,
+    "p95Ms": 83.2,
+    "p99Ms": 100.3,
+    "cameraUpdatesPerSecond": 17.98,
+    "atmospherePaintMedian": 19,
+    "quality": "balanced",
+    "dpr": 3
+  }
+]

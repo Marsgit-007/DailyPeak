@@ -15,9 +15,29 @@ Distant clouds, wildlife, precipitation, mountain ranges and inter-range mist si
 
 The mountain renderer caches world-space paths across camera changes. It changes a group transform for the camera and shares the existing frame callback for material colours. The camera culls local objects and snow artwork outside the frame while keeping them in the world model. Wide viewports use an isolated SVG paint layer for the mountain. Portrait views keep it directly in the scene SVG. The painter uses the composed solar and lunar positions and glow, ambient colour, haze, and the weather veil. Overlapping heavy precipitation can defer a mountain repaint until the material colours have changed by at least a few RGB levels. Scrubbing and editor changes paint immediately. Dynamic snowfall affects the lighting and existing particle layer. The authored snow cover and snowline are editor settings and represent persistent surface geography.
 
-## Future camera sequence
+## Cinematic ascent
 
-The existing anchors and scenic targets give a future sequence positions to interpolate. The camera can eventually travel from Base Camp through Ridge and Summit, rise through clouds and pull back to the full composition within the same world. Stage transitions and any result reveal should be coordinated independently of timed play, following the UI specification.
+Task 003E adds an independent presentation controller for the two legs of the climb. Route points and the Ridge lookout guide a cubic horizontal path with strictly increasing world elevation. The renderer interpolates the responsive stage compositions and opens the view slightly between the gameplay anchors. The complete climb settles at the Summit gameplay composition. Full Mountain remains a static development view.
+
+Playback uses elapsed visible time. Retargeting starts from the current position, pause retains progress, and visibility changes suspend the camera clock until the tab returns. The timeline and elevation controls scrub the same path. An inspector state channel updates at most about ten times per second during travel. The renderer writes SVG group transforms on animation frames while the mountain paths remain cached. Resizing reprojects the path at its current position.
+
+Camera elevation moves near scenery farther down the screen than distant ranges. The celestial layer retains its own lighting orbit. The lower foreground fades as it drops away. When the camera crosses a weather-driven or curated bank, the existing illuminated fog lobes supply near-camera attenuation using the Canvas 2D buffer or SVG fallback. This spatial input leaves the underlying weather and lighting clocks independent.
+
+The operating-system reduced-motion preference and the camera preview switch can settle directly at the requested anchor. Any future timed gameplay should start its next stage after the camera reaches its destination. [Task 003E review and measurements](../design/review/iteration-3e/README.md)
+
+## Successful Summit reveal
+
+Task 003F extends the same visible-time camera controller with a final leg. The reveal starts on the Summit projection, then overlaps a short recognition beat, a rise, a cloud passage, emergence, pullback and final settling. Preset duration and phase timing change the presentation independently of weather time. The final camera uses uniform scale and fits the world footprint in the default framing. Explicit final zoom and elevation adjustments are available for composition review.
+
+The camera projects lower cloud bands from mountain-relative elevations. The existing fog renderer draws the near crossing and lower haze, while the existing cloud planes descend at different depths. The local sky can clear as the camera rises, and nearby precipitation becomes thinner. The original weather state, accumulated drift, light clock, mountain seed, route and terrain are retained.
+
+The lit pennant and optional completed route are drawn in mountain space beneath the front clouds and near-camera fog. The development results safe area is placed over the settled composition. Reduced motion or skip settles directly into that composition while the ambient scene remains available. [Task 003F review and measurements](../design/review/iteration-3f/README.md)
+
+## Connected foothills and valley
+
+Task 003F.1 gives the painted mountain a continuous terrain surface. The original footprint still describes the climbing area and provides the surface clip for high-elevation detailing. The rendered ground joins the mountain rim at both toes, forms seeded foothills and a valley, then continues below the camera’s view. The Base Camp meadow is a local color change across the western foothill. A near ridge and a low valley fold establish additional depth.
+
+The terrain uses the same world-space transform as the mountain and its landmarks throughout the ascent and reveal. The closest decorative ranges keep their existing parallax and lighting. Connected terrain uses colors sampled from those ranges as well as the local mountain materials. Lower terrain paths are cached with the mountain and culled when outside the camera’s view. Lower cloud banks drift across the terrain at projected world elevations. [Cause, comparisons and measurements](../design/review/iteration-3f-1/README.md)
 
 ## Documentation alignment
 

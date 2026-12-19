@@ -27,10 +27,13 @@ Open [localhost:3000](http://localhost:3000). Run `npm run typecheck` for the Ty
 - Set the number of mountain layers from two to nine and adjust ridge height and ruggedness. Enter a seed to reproduce the terrain, or use **Regenerate** for a new seed with the current settings. An empty seed uses the default terrain.
 - With **Parallax preview** enabled, move the pointer or drag directly on the landscape on touch screens. Each ridge moves according to its depth. Under reduced motion, playback starts paused, weather presets settle immediately, and the scene uses still clouds, fog and precipitation. Parallax, twinkle, wind sway and wildlife animation are disabled. Scrubbing and starting timeline playback remain available as explicit actions.
 - Use **Hide controls**, or press **V**, for an artwork preview. Press **V** or **Escape** to restore the controls. On touch screens the restore button stays visible. **Reset** restores the initial preset, seed and settings.
+- Open **Cinematic Camera** to preview a climb between Base Camp, Ridge and Summit or play the complete ascent. The ascent timeline, zoom, speed, duration, easing and cloud traversal are independent of lighting playback. **Show camera path** displays the scenic camera route and target. **Reduced-motion preview** uses stable cuts for stage changes. The separate **Main Mountain** inspector retains Full Mountain for development review.
+- Open **Summit Reveal** to rise from the Summit gameplay view and pull back to the final composition. **Preview complete ascent and reveal** links all four viewpoints. Cloud traversal follows the current atmosphere. The development presets explicitly set lighting and weather for comparison. Toggle the flag, completed route and results safe area independently, or use **Skip to final composition**.
 
 ## Implementation decisions
 
 - [The main mountain](environment/main-mountain.ts) is generated in world coordinates and cached independently of the atmospheric timeline. The Main Mountain inspector offers three archetypes, independent seed and material controls, four camera presets, manual framing and development guides. Use **Show main mountain** to return to the surrounding-world preview. The clean preview hides inspector and guides together. [Geometry, camera and documentation alignment](docs/20-main-mountain-and-cinematic-camera.md)
+- The [cinematic controller](environment/cinematic-camera.ts) evaluates an elapsed-time camera path through the same seeded world. Responsive projection and depth-plane transforms update outside React. Art direction is based on Monumental Minimalism with softer relief. The active camera elevation changes the position of valley fog and scenery and moves the lower foreground out of view.
 - [Terrain generation](environment/terrain.ts) uses independent seeded streams for the ridges. The SVG paths are memoised by geometry settings and viewport aspect. Stars use a separate stream derived from the same terrain seed.
 - The [lighting evaluator](environment/lighting.ts) is pure TypeScript. It eases between authored [colour and illumination keyframes](environment/journeys.ts) while analytic sun and moon curves continue moving across the keyframe boundaries. The moon uses an independent orbit and a geometric phase shape. Star visibility follows ambient light, with a few slow twinkle bands during playback.
 - The [presentation clock](environment/clock.ts) advances by elapsed visible time. [Playback](environment/playback.ts) drives both lighting and weather, cancels its pending frame when the tab is hidden, resumes from a fresh timestamp, and bounds individual frame deltas after a stall. The clock is independent of gameplay.
@@ -44,6 +47,10 @@ Open [localhost:3000](http://localhost:3000). Run `npm run typecheck` for the Ty
 
 ## Creative review
 
+- [Task 003F.1 terrain grounding, clear-weather comparisons and recordings](design/review/iteration-3f-1/README.md)
+- [Task 003F Above the Clouds recordings, contact sheets and performance](design/review/iteration-3f/README.md)
+- [Task 003E continuous ascent, recordings, verification and performance](design/review/iteration-3e/README.md)
+- [Task 003D.1 Alpine treatments and artistic review](design/review/iteration-3d-1/README.md)
 - [Task 003D main mountain gallery, verification and performance comparison](design/review/iteration-3d/README.md)
 - [Task 003C rendering performance, benchmark harness and creative comparisons](design/review/iteration-3c/README.md)
 - [Task 003B before-and-after gallery, recordings and root-cause analysis](design/review/iteration-3b/README.md)

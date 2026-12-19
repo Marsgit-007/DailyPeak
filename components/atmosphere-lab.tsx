@@ -1,25 +1,33 @@
 "use client";
 
 import { Eye, EyeOff, Layers3 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CinematicCamera, defaultAscent, type AscentOptions } from "../environment/cinematic-camera";
 import { LightingClock } from "../environment/clock";
 import { defaultEnvironment, environmentalJourneys, journeyProgress, type EnvironmentId, type EnvironmentJourney } from "../environment/environment-journeys";
 import { journeys, type JourneyId } from "../environment/journeys";
 import { Landscape } from "../environment/landscape";
-import { defaultMountain, type MountainSpec } from "../environment/main-mountain";
+import { defaultMountain, generateMountain, type MountainSpec } from "../environment/main-mountain";
 import { defaultMountainGuides } from "../environment/main-mountain-renderer";
 import { defaultCamera } from "../environment/mountain-camera";
 import { palettes, type PaletteId } from "../environment/palettes";
 import { usePlayback } from "../environment/playback";
 import { defaults, type LightingMode, type Settings } from "../environment/settings";
+import { defaultReveal, revealPresets, type RevealOptions, type RevealPresetId } from "../environment/summit-reveal";
 import { defaultWeather, WeatherRuntime, type WeatherOptions, type WeatherPreset, type WeatherTest } from "../environment/weather";
 import { Controls } from "./controls";
+import { RevealPresentation } from "./summit-reveal-controls";
 
 export function AtmosphereLab() {
   const [settings, setSettings] = useState<Settings>(defaults);
   const [mountain, setMountain] = useState<MountainSpec>(defaultMountain);
+  const world = useMemo(() => generateMountain(mountain), [mountain]);
   const [mountainVisible, setMountainVisible] = useState(true);
   const [mountainCamera, setMountainCamera] = useState(defaultCamera);
+  const [cinematic] = useState(() => new CinematicCamera());
+  const [ascent, setAscent] = useState(defaultAscent);
+  const [reveal, setReveal] = useState(defaultReveal);
+  const [reviewCamera, setReviewCamera] = useState(false);
   const [mountainGuides, setMountainGuides] = useState(defaultMountainGuides);
   const [environmentId, setEnvironmentId] = useState<EnvironmentId>(defaultEnvironment);
   const [journeyId, setJourneyId] = useState<JourneyId | null>(null);
@@ -46,6 +54,47 @@ export function AtmosphereLab() {
   const animateAmbience = !reducedMotion && (weatherOptions.automatic || weatherOptions.duration > 0
     || Object.values(weatherOptions.effects).some(Boolean));
   usePlayback(clock, journey, playing && automatic, speed, loop, stop, animateAmbience, advanceWeather, weather.suspend);
+
+  useLayoutEffect(() => {
+    cinematic.configure(ascent, reducedMotion, reveal);
+  }, [cinematic, ascent, reducedMotion, reveal]);
+
+  useEffect(() => {
+    document.addEventListener("visibilitychange", cinematic.visibilityChanged);
+    return () => {
+      document.removeEventListener("visibilitychange", cinematic.visibilityChanged);
+      cinematic.pause();
+    };
+  }, [cinematic]);
+
+  function enableAscent() {
+    if (!reviewCamera) return;
+    cinematic.adopt(mountainCamera);
+    setReviewCamera(false);
+  }
+
+  function updateAscent<K extends keyof AscentOptions>(key: K, value: AscentOptions[K]) {
+    setAscent((current) => ({ ...current, [key]: value }));
+  }
+
+  function updateReveal<K extends keyof RevealOptions>(key: K, value: RevealOptions[K]) {
+    setReveal((current) => ({ ...current, [key]: value }));
+  }
+
+  function chooseRevealPreset(id: RevealPresetId) {
+    const preset = revealPresets[id];
+    setPlaying(false);
+    setMode("automatic");
+    setJourneyId("fullDay");
+    setSettings((current) => ({ ...current, palette: preset.palette }));
+    clock.seek(preset.hour);
+    setWeatherOptions((current) => ({
+      ...current, automatic: false, preset: preset.weather, overrides: "overrides" in preset ? preset.overrides : {},
+      effects: { ...current.effects, clouds: true, fog: true, rain: true, snow: true },
+      fogLayers: { ...current.fogLayers, nearEnabled: true, near: null, foreground: null },
+    }));
+    setReveal((current) => ({ ...current, intensity: preset.bank }));
+  }
 
   useLayoutEffect(() => {
     const mobile = window.matchMedia("(max-width: 760px)");
@@ -162,6 +211,10 @@ export function AtmosphereLab() {
     setMountain(defaultMountain);
     setMountainVisible(true);
     setMountainCamera(defaultCamera);
+    setReviewCamera(false);
+    setAscent(defaultAscent);
+    setReveal(defaultReveal);
+    cinematic.view(0);
     setMountainGuides(defaultMountainGuides);
     setJourneyId(null);
     setEnvironmentId(defaultEnvironment);
@@ -223,7 +276,9 @@ export function AtmosphereLab() {
       <Landscape settings={settings.seed ? settings : { ...settings, seed }} palette={palette}
         clock={clock} mode={mode} journey={journey} reducedMotion={reducedMotion} weather={weather}
         weatherOptions={weatherOptions} moonWildlife={environment.moonWildlife ?? false}
-        mountain={mountain} mountainVisible={mountainVisible} camera={mountainCamera} guides={mountainGuides} preview={preview} />
+        world={world} archetype={mountain.archetype} mountainVisible={mountainVisible} camera={mountainCamera}
+        cinematic={cinematic} ascent={ascent} reveal={reveal} reviewCamera={reviewCamera} guides={mountainGuides} preview={preview} />
+      <RevealPresentation controller={cinematic} enabled={!reviewCamera && mountainVisible} showResults={reveal.results} />
       {!preview && <header className="masthead" data-lab-ui>
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
@@ -255,10 +310,17 @@ export function AtmosphereLab() {
         setSkyStop={setSkyStop} regenerate={regenerate} reset={reset} mountain={{
           spec: mountain, camera: mountainCamera, visible: mountainVisible, guides: mountainGuides,
           update: (change) => setMountain((current) => ({ ...current, ...change })),
-          aim: (change) => setMountainCamera((current) => ({ ...current, ...change })),
+          aim: (change) => {
+            cinematic.pause();
+            setReviewCamera(true);
+            setMountainCamera((current) => ({ ...current, ...change }));
+          },
           guide: (key, value) => setMountainGuides((current) => ({ ...current, [key]: value })),
           show: setMountainVisible, regenerate: regenerateMountain,
-        }} timeline={{
+        }} cinematic={{ controller: cinematic, world, options: ascent, mediaReduced: reducedMotion, enable: enableAscent, update: updateAscent }}
+        reveal={{ controller: cinematic, options: reveal, mediaReduced: reducedMotion || ascent.reduced,
+          enable: () => { enableAscent(); setMountainVisible(true); }, choosePreset: chooseRevealPreset, update: updateReveal }}
+        timeline={{
           mode, journeyId, journey, clock, speed, loop, playing,
           setMode: changeMode, setJourney: selectJourney, setHour: seek,
           togglePlaying, restart, setSpeed, setLoop,

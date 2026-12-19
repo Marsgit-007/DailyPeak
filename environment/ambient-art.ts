@@ -169,7 +169,8 @@ export function bindAmbient(svg: SVGSVGElement, clouds: Cloud[], terrain: Ridge[
     if (element.getAttribute("transform") !== value) element.setAttribute("transform", value);
   }
 
-  return (frame: WeatherFrame, options: WeatherOptions, light: LightingState, reduced: boolean, moonJourney: boolean): AmbientReport => {
+  return (frame: WeatherFrame, options: WeatherOptions, light: LightingState, reduced: boolean, moonJourney: boolean,
+    aboveClouds = 0): AmbientReport => {
     const { state, elapsed, driftX, cloudDrift, windX, quality } = frame;
     const { effects } = options;
     const cloudMotion = reduced ? 0 : cloudDrift;
@@ -239,7 +240,8 @@ export function bindAmbient(svg: SVGSVGElement, clouds: Cloud[], terrain: Ridge[
     particles.forEach((element) => {
       const kind = element.dataset.particles as ParticleKind;
       const depth = Number(element.dataset.particleDepth);
-      const intensity = options.profiling.particles && effects[kind] ? state[kind] : 0;
+      const altitudeGain = 1 - aboveClouds * (kind === "leaves" ? .85 : .15 + depth * .31);
+      const intensity = options.profiling.particles && effects[kind] ? state[kind] * altitudeGain : 0;
       const buffer = buffers[depth];
       const strength = intensity ** 0.61 * (kind === "rain" ? 0.92 : kind === "snow" ? 0.94 : 0.91)
         * mix(0.56, 1, depth / 2) * (reduced ? 0.80 : 1);

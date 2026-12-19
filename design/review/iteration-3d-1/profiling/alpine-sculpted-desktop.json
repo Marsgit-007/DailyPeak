@@ -1,0 +1,114 @@
+[
+  {
+    "label": "alpine-sculpted",
+    "device": "desktop",
+    "scenario": "lighting",
+    "mode": "preview",
+    "seed": "04192",
+    "cpu": 1,
+    "requestedQuality": "high",
+    "actualQuality": "high",
+    "dpr": 1,
+    "sampleMs": 2916.3,
+    "fps": 60.008,
+    "median": 16.7,
+    "p95": 17,
+    "p99": 17.1,
+    "missed60": 0,
+    "artworkChanges": 0,
+    "paintFps": "60",
+    "longObserver": 0,
+    "maxLong": 0,
+    "reactCommits": 0,
+    "reactActualMs": null,
+    "heapStartMiB": 9.007,
+    "heapEndMiB": 8.567,
+    "nodes": 1196,
+    "svgNodes": 503,
+    "particles": 0,
+    "mainMsPerSec": {
+      "ScriptDuration": 58.157,
+      "LayoutDuration": 6.594,
+      "RecalcStyleDuration": 157.245,
+      "TaskDuration": 383.244
+    },
+    "trace": {
+      "span": 2924.454,
+      "mainUtilPct": 37.944,
+      "longTasks": 0,
+      "perSecond": {
+        "prepaint": 14.823,
+        "paint": 82.905,
+        "mainCommit": 21.394,
+        "raster": 53.181,
+        "minorGC": 0.998,
+        "majorGC": 11.585
+      },
+      "counts": {
+        "prepaint": 175,
+        "paint": 525,
+        "mainCommit": 350,
+        "raster": 10691,
+        "minorGC": 3,
+        "majorGC": 1
+      }
+    },
+    "disable": []
+  },
+  {
+    "label": "alpine-sculpted",
+    "device": "desktop",
+    "scenario": "combined",
+    "mode": "preview",
+    "seed": "04192",
+    "cpu": 1,
+    "requestedQuality": "high",
+    "actualQuality": "high",
+    "dpr": 1,
+    "sampleMs": 2916.4,
+    "fps": 37.718,
+    "median": 17.1,
+    "p95": 50,
+    "p99": 66.6,
+    "missed60": 65,
+    "artworkChanges": 0,
+    "paintFps": "58",
+    "longObserver": 0,
+    "maxLong": 0,
+    "reactCommits": 0,
+    "reactActualMs": null,
+    "heapStartMiB": 8.851,
+    "heapEndMiB": 9.489,
+    "nodes": 1196,
+    "svgNodes": 503,
+    "particles": 301,
+    "mainMsPerSec": {
+      "ScriptDuration": 67.568,
+      "LayoutDuration": 7.004,
+      "RecalcStyleDuration": 124.254,
+      "TaskDuration": 338.285
+    },
+    "trace": {
+      "span": 2938.436,
+      "mainUtilPct": 33.301,
+      "longTasks": 0,
+      "perSecond": {
+        "prepaint": 14.938,
+        "paint": 65.496,
+        "mainCommit": 24.046,
+        "raster": 47.819,
+        "minorGC": 1.021,
+        "majorGC": 2.713
+      },
+      "counts": {
+        "prepaint": 110,
+        "paint": 330,
+        "mainCommit": 220,
+        "raster": 6685,
+        "minorGC": 3,
+        "majorGC": 1
+      }
+    },
+    "disable": []
+  }
+]

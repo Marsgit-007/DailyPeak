@@ -40,6 +40,7 @@ async function setup(browser,port,device,scenario,mode, disable=[]){
     await section(p, "Main Mountain");
     if (process.env.DAILYPEAK_MOUNTAIN === "off") await p.locator("#mountain-visible").uncheck();
     else await choose(p, "mountain-framing", process.env.DAILYPEAK_MOUNTAIN);
+    if (process.env.DAILYPEAK_ALPINE_TREATMENT) await choose(p, "mountain-treatment", process.env.DAILYPEAK_ALPINE_TREATMENT);
     await p.getByText("Main Mountain", { exact: true }).evaluate(el => { el.closest("details").open = false; });
   }
   await fill(p,"weather-duration",0);await fill(p,"time-of-day",970);
