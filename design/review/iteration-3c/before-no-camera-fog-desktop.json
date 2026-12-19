@@ -1,0 +1,60 @@
+[
+  {
+    "label": "before-no-camera-fog",
+    "device": "desktop",
+    "scenario": "combined",
+    "mode": "preview",
+    "seed": "04192",
+    "cpu": 1,
+    "requestedQuality": "high",
+    "actualQuality": "high",
+    "dpr": 1,
+    "sampleMs": 2916.5,
+    "fps": 60.003,
+    "median": 16.7,
+    "p95": 16.8,
+    "p99": 17.3,
+    "missed60": 0,
+    "artworkChanges": 176,
+    "paintFps": null,
+    "longObserver": 0,
+    "maxLong": 0,
+    "reactCommits": 0,
+    "reactActualMs": null,
+    "heapStartMiB": 10.398,
+    "heapEndMiB": 8.445,
+    "nodes": 950,
+    "svgNodes": 391,
+    "particles": 301,
+    "mainMsPerSec": {
+      "ScriptDuration": 111.574,
+      "LayoutDuration": 17.024,
+      "RecalcStyleDuration": 165.504,
+      "TaskDuration": 453.724
+    },
+    "trace": {
+      "span": 2919.305,
+      "mainUtilPct": 45.098,
+      "longTasks": 0,
+      "perSecond": {
+        "prepaint": 16,
+        "mainCommit": 13.789,
+        "paint": 73.769,
+        "minorGC": 2.368,
+        "raster": 36.065,
+        "majorGC": 7.365
+      },
+      "counts": {
+        "prepaint": 350,
+        "mainCommit": 349,
+        "paint": 348,
+        "minorGC": 16,
+        "raster": 6288,
+        "majorGC": 1
+      }
+    },
+    "disable": [
+      "Near-camera fog"
+    ]
+  }
+]

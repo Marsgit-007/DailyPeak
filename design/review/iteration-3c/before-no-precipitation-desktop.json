@@ -1,0 +1,61 @@
+[
+  {
+    "label": "before-no-precipitation",
+    "device": "desktop",
+    "scenario": "combined",
+    "mode": "preview",
+    "seed": "04192",
+    "cpu": 1,
+    "requestedQuality": "high",
+    "actualQuality": "high",
+    "dpr": 1,
+    "sampleMs": 2916.6,
+    "fps": 59.659,
+    "median": 16.7,
+    "p95": 16.8,
+    "p99": 17.2,
+    "missed60": 1,
+    "artworkChanges": 1,
+    "paintFps": null,
+    "longObserver": 0,
+    "maxLong": 0,
+    "reactCommits": 0,
+    "reactActualMs": null,
+    "heapStartMiB": 7.464,
+    "heapEndMiB": 6.403,
+    "nodes": 950,
+    "svgNodes": 391,
+    "particles": 0,
+    "mainMsPerSec": {
+      "ScriptDuration": 66.556,
+      "LayoutDuration": 6.235,
+      "RecalcStyleDuration": 144.944,
+      "TaskDuration": 363.022
+    },
+    "trace": {
+      "span": 2917.403,
+      "mainUtilPct": 36.146,
+      "longTasks": 0,
+      "perSecond": {
+        "prepaint": 13.897,
+        "mainCommit": 11.787,
+        "paint": 65.706,
+        "raster": 26.34,
+        "minorGC": 0.851,
+        "majorGC": 13.229
+      },
+      "counts": {
+        "prepaint": 348,
+        "mainCommit": 347,
+        "paint": 346,
+        "raster": 4624,
+        "minorGC": 2,
+        "majorGC": 1
+      }
+    },
+    "disable": [
+      "Rain",
+      "Snow"
+    ]
+  }
+]

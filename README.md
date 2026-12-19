@@ -1,0 +1,60 @@
+# DailyPeak Atmosphere Lab
+
+Atmosphere Lab is a standalone landscape, lighting and weather editor for DailyPeak’s Living Mountain. Task 003D adds a persistent seeded main mountain to the surrounding ranges. Base Camp, Ridge, Summit and Full Mountain frame the same terrain.
+
+## Run locally
+
+Use Node.js 20.9 or newer.
+
+```sh
+npm ci
+npm run dev
+```
+
+Open [localhost:3000](http://localhost:3000). Run `npm run typecheck` for the TypeScript check, or `npm run build` followed by `npm start` for a production preview. The app uses the [Next.js App Router](https://nextjs.org/docs/app/getting-started/installation) and ships with system fonts.
+
+## Using the lab
+
+- **Environmental intensity** offers Off, Subtle, Natural, Dramatic and Stress test. Natural is the everyday preview. Per-effect rain, snow and leaf sliders pin those quantities independently of the weather track.
+- **Diagnostics & test effects** reports the rendered environment and lets you cue rain, snow, a gust, a flock, leaves, valley fog or cloud formation immediately. **Spatial fog** controls distant haze, foreground fog and near-camera banks. Valley mist uses the existing **Fog density** slider. Use **Force Fog Bank** or either cloud preview to review the camera layer.
+- **Environmental journey** cues one of six authored previews and pairs its lighting and weather tracks. Use **Lighting journey** to keep that pairing or choose an existing lighting-only timeline. Play and scrub as before. Pausing holds the authored time and weather mix in place while ambient motion continues.
+- **Weather** selects among ten presets or follows the environmental journey. Choosing a preset turns off automatic weather and blends over the configured transition duration. This leaves the lighting clock at its current position. Sliders override individual values, including coverage, opacity, cloud speed, fog, and precipitation. **Restore weather values** clears the overrides. A new preset or environmental journey clears overrides to show its authored settings.
+- **Wind & living details** controls wind speed, direction, gusts, vegetation density and wildlife frequency. Wind direction specifies where the air moves. 0° moves toward the right of the scene, 180° toward the left, and 90° and 270° bias motion down and up. Leaves appear on The Autumn Passage.
+- **Effect visibility & quality** provides separate switches for clouds, fog, rain, snow, vegetation, leaves and wildlife. These switches hide individual drawings while weather continues shaping illumination. Adaptive quality starts at a device-appropriate tier and reduces draw frequency and effect counts after sustained slow frames. The fixed tiers are useful for creative comparisons.
+- In **Automatic**, choose a curated journey or **Full day**, then play or scrub the clock. The six journeys start and finish at different times, with 27–39 seconds of playback at 1×. Choosing a journey cues its start, and scrubbing pauses playback. **Restart journey** returns to the start at the current play or pause state. Looping reverses shorter journeys at their endpoints for a smooth preview. The full-day clock wraps through midnight.
+- **Manual** holds a separate lighting composition. Its sky stops, sunlight intensity and warmth, sun and moon coordinates, and haze remain saved when switching modes. Returning to Automatic restores the previous clock position and leaves it paused. Body sizes, moon phase and moonlight, dual visibility, star density and glow apply in both modes. **Solar arc height** changes the automatic sun path.
+- Lavender Dusk, Golden Dawn, Glacier Morning and Midnight Ascent remain available. In Manual they apply the original base palette, and **Custom sky gradient** overrides its three stops. Automatic applies the authored journey lighting, with a restrained tint from the selected non-default palette. Changing that tint retains the manual sky override. Select **Show moon alongside sun** to allow both bodies above the ranges at once.
+- Set the number of mountain layers from two to nine and adjust ridge height and ruggedness. Enter a seed to reproduce the terrain, or use **Regenerate** for a new seed with the current settings. An empty seed uses the default terrain.
+- With **Parallax preview** enabled, move the pointer or drag directly on the landscape on touch screens. Each ridge moves according to its depth. Under reduced motion, playback starts paused, weather presets settle immediately, and the scene uses still clouds, fog and precipitation. Parallax, twinkle, wind sway and wildlife animation are disabled. Scrubbing and starting timeline playback remain available as explicit actions.
+- Use **Hide controls**, or press **V**, for an artwork preview. Press **V** or **Escape** to restore the controls. On touch screens the restore button stays visible. **Reset** restores the initial preset, seed and settings.
+
+## Implementation decisions
+
+- [The main mountain](environment/main-mountain.ts) is generated in world coordinates and cached independently of the atmospheric timeline. The Main Mountain inspector offers three archetypes, independent seed and material controls, four camera presets, manual framing and development guides. Use **Show main mountain** to return to the surrounding-world preview. The clean preview hides inspector and guides together. [Geometry, camera and documentation alignment](docs/20-main-mountain-and-cinematic-camera.md)
+- [Terrain generation](environment/terrain.ts) uses independent seeded streams for the ridges. The SVG paths are memoised by geometry settings and viewport aspect. Stars use a separate stream derived from the same terrain seed.
+- The [lighting evaluator](environment/lighting.ts) is pure TypeScript. It eases between authored [colour and illumination keyframes](environment/journeys.ts) while analytic sun and moon curves continue moving across the keyframe boundaries. The moon uses an independent orbit and a geometric phase shape. Star visibility follows ambient light, with a few slow twinkle bands during playback.
+- The [presentation clock](environment/clock.ts) advances by elapsed visible time. [Playback](environment/playback.ts) drives both lighting and weather, cancels its pending frame when the tab is hidden, resumes from a fresh timestamp, and bounds individual frame deltas after a stall. The clock is independent of gameplay.
+- [Weather state](environment/weather.ts) interpolates numeric parameters and wind vectors. A manual transition begins from the current mix, so retargeting during a blend stays continuous. [Environmental journeys](environment/environment-journeys.ts) provide separate weather tracks. Their progress follows the selected clock span and remains scrubbable. The weather runtime integrates wind over elapsed time for advection and assigns a quality tier independently of scene state.
+- [Weather lighting](environment/weather-lighting.ts) composes over the celestial lighting state. Cloud, fog and precipitation alter visibility, ambient colour, direct light and star transmission. Snow reflects cool ambient light. Fog takes colour from the current sun and moon. Each effect occupies its own depth without changing terrain paths.
+- The [SVG renderer](environment/landscape.tsx) draws both bodies behind the terrain and uses separate gradients for broad horizon scattering, sky glow, and haze between ranges. [Ambient artwork](environment/ambient-art.ts) uses seeded clouds, anchored tree sway and sparse bird schedules. [Bounded particle pools](environment/particle-buffer.ts) draw into three Canvas 2D depth planes, and [cached fog banks](environment/fog-buffer.ts) render across the camera plane. Both effects retain SVG fallbacks. The renderer and clock readout update directly during playback. React handles settings, structural changes and layout.
+- [Frame pacing](environment/frame-timing.ts) keeps artwork updates aligned to a fixed cadence and tracks raw callback intervals separately. The weather inspector offers Auto, High, Medium and Low. Auto adjusts detail from sustained frame measurements. The diagnostics section shows artwork FPS and callback FPS separately and can isolate individual renderers for profiling.
+- Mobile framing preserves the layered composition and keeps both celestial discs circular. Parallax uses bounded SVG transforms and recentres when the tab is hidden.
+- The [foundation tokens and curated palettes](environment/palettes.ts) follow the approved DailyPeak colours. The artwork uses coordinated environmental colours and shade variations. The parchment inspector is development UI.
+- The nine references were supplied in [design/concept_art](design/concept_art). They informed the sky proportions, layered depth and restraint. Every landscape element is drawn by the renderer.
+
+## Creative review
+
+- [Task 003D main mountain gallery, verification and performance comparison](design/review/iteration-3d/README.md)
+- [Task 003C rendering performance, benchmark harness and creative comparisons](design/review/iteration-3c/README.md)
+- [Task 003B before-and-after gallery, recordings and root-cause analysis](design/review/iteration-3b/README.md)
+- [Iteration 3 weather gallery, recordings and performance notes](design/review/iteration-3/README.md)
+- [Iteration 2 phase gallery, videos, verification and performance notes](design/review/iteration-2/README.md)
+
+### Iteration 1 reference captures
+
+- [Desktop · Lavender Dusk](design/review/desktop-lavender.png)
+- [Desktop · Glacier Morning](design/review/desktop-glacier.png)
+- [Desktop artwork preview · Midnight Ascent](design/review/preview-midnight.png)
+- [Mobile · Lavender Dusk](design/review/mobile-lavender.png)
+- [Mobile artwork preview · Golden Dawn](design/review/mobile-preview-golden.png)
+

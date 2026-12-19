@@ -1,0 +1,9 @@
+{
+  "label": "before",
+  "device": "desktop",
+  "keystrokes": 102,
+  "medianMs": 6.4,
+  "p95Ms": 9.9,
+  "p99Ms": 19.9,
+  "maxMs": 38.2
+}

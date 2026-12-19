@@ -1,0 +1,9 @@
+{
+  "label": "after",
+  "device": "mobile",
+  "keystrokes": 102,
+  "medianMs": 9.2,
+  "p95Ms": 13.8,
+  "p99Ms": 15.5,
+  "maxMs": 19.5
+}

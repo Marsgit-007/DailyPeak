@@ -1,0 +1,60 @@
+[
+  {
+    "label": "before-no-camera-fog",
+    "device": "mobile",
+    "scenario": "combined",
+    "mode": "preview",
+    "seed": "04192",
+    "cpu": 4,
+    "requestedQuality": "balanced",
+    "actualQuality": "balanced",
+    "dpr": 3,
+    "sampleMs": 2916.4,
+    "fps": 54.862,
+    "median": 16.7,
+    "p95": 33.2,
+    "p99": 66.6,
+    "missed60": 15,
+    "artworkChanges": 84,
+    "paintFps": null,
+    "longObserver": 3,
+    "maxLong": 91,
+    "reactCommits": 0,
+    "reactActualMs": null,
+    "heapStartMiB": 10.747,
+    "heapEndMiB": 7.172,
+    "nodes": 950,
+    "svgNodes": 391,
+    "particles": 214,
+    "mainMsPerSec": {
+      "ScriptDuration": 233.27,
+      "LayoutDuration": 31.943,
+      "RecalcStyleDuration": 327.56,
+      "TaskDuration": 873.213
+    },
+    "trace": {
+      "span": 2924.313,
+      "mainUtilPct": 86.246,
+      "longTasks": 3,
+      "perSecond": {
+        "prepaint": 29.48,
+        "paint": 140.471,
+        "mainCommit": 22.436,
+        "raster": 10.523,
+        "minorGC": 3.406,
+        "majorGC": 20.471
+      },
+      "counts": {
+        "prepaint": 243,
+        "paint": 166,
+        "mainCommit": 243,
+        "raster": 1174,
+        "minorGC": 6,
+        "majorGC": 1
+      }
+    },
+    "disable": [
+      "Near-camera fog"
+    ]
+  }
+]

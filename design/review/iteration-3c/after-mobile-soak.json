@@ -1,0 +1,95 @@
+{
+  "duration": 120,
+  "results": [
+    {
+      "elapsedSec": 0.135,
+      "live": {
+        "heapMiB": 8.14,
+        "nodes": 1972,
+        "listeners": 682,
+        "index": "live"
+      },
+      "settled": {
+        "heapMiB": 5.745,
+        "nodes": 1818,
+        "listeners": 427,
+        "index": "settled"
+      }
+    },
+    {
+      "elapsedSec": 24.181,
+      "live": {
+        "heapMiB": 6.589,
+        "nodes": 1818,
+        "listeners": 427,
+        "index": "live"
+      },
+      "settled": {
+        "heapMiB": 5.944,
+        "nodes": 1818,
+        "listeners": 427,
+        "index": "settled"
+      }
+    },
+    {
+      "elapsedSec": 48.384,
+      "live": {
+        "heapMiB": 6.303,
+        "nodes": 1818,
+        "listeners": 427,
+        "index": "live"
+      },
+      "settled": {
+        "heapMiB": 5.946,
+        "nodes": 1818,
+        "listeners": 427,
+        "index": "settled"
+      }
+    },
+    {
+      "elapsedSec": 72.428,
+      "live": {
+        "heapMiB": 7.211,
+        "nodes": 1818,
+        "listeners": 427,
+        "index": "live"
+      },
+      "settled": {
+        "heapMiB": 6.01,
+        "nodes": 1818,
+        "listeners": 427,
+        "index": "settled"
+      }
+    },
+    {
+      "elapsedSec": 96.342,
+      "live": {
+        "heapMiB": 7.068,
+        "nodes": 1818,
+        "listeners": 427,
+        "index": "live"
+      },
+      "settled": {
+        "heapMiB": 5.999,
+        "nodes": 1818,
+        "listeners": 427,
+        "index": "settled"
+      }
+    },
+    {
+      "elapsedSec": 120.419,
+      "live": {
+        "heapMiB": 6.671,
+        "nodes": 1818,
+        "listeners": 427,
+        "index": "live"
+      },
+      "settled": {
+        "heapMiB": 6.011,
+        "nodes": 1818,
+        "listeners": 427,
+        "index": "settled"
+      }
+    }
+  ]
+}

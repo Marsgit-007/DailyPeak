@@ -1,0 +1,220 @@
+[
+  {
+    "label": "release",
+    "device": "mobile",
+    "scenario": "lighting",
+    "mode": "preview",
+    "seed": "04192",
+    "cpu": 4,
+    "requestedQuality": "balanced",
+    "actualQuality": "balanced",
+    "dpr": 3,
+    "sampleMs": 2916.3,
+    "fps": 60.008,
+    "median": 16.7,
+    "p95": 17.1,
+    "p99": 17.2,
+    "missed60": 0,
+    "artworkChanges": 0,
+    "paintFps": "30",
+    "longObserver": 0,
+    "maxLong": 0,
+    "reactCommits": 0,
+    "reactActualMs": null,
+    "heapStartMiB": 9.762,
+    "heapEndMiB": 9.749,
+    "nodes": 1158,
+    "svgNodes": 472,
+    "particles": 0,
+    "mainMsPerSec": {
+      "ScriptDuration": 98.712,
+      "LayoutDuration": 10.338,
+      "RecalcStyleDuration": 317.844,
+      "TaskDuration": 714.334
+    },
+    "trace": {
+      "span": 2914.584,
+      "mainUtilPct": 71.251,
+      "longTasks": 0,
+      "perSecond": {
+        "prepaint": 26.058,
+        "paint": 170.798,
+        "mainCommit": 37.82,
+        "raster": 19.661,
+        "minorGC": 1.47
+      },
+      "counts": {
+        "prepaint": 175,
+        "paint": 176,
+        "mainCommit": 263,
+        "raster": 4434,
+        "minorGC": 2
+      }
+    },
+    "disable": []
+  },
+  {
+    "label": "release",
+    "device": "mobile",
+    "scenario": "lighting",
+    "mode": "inspector",
+    "seed": "04192",
+    "cpu": 4,
+    "requestedQuality": "balanced",
+    "actualQuality": "balanced",
+    "dpr": 3,
+    "sampleMs": 2916.1,
+    "fps": 57.268,
+    "median": 16.7,
+    "p95": 17.3,
+    "p99": 33.8,
+    "missed60": 8,
+    "artworkChanges": 0,
+    "paintFps": "30",
+    "longObserver": 1,
+    "maxLong": 51,
+    "reactCommits": 7,
+    "reactActualMs": null,
+    "heapStartMiB": 9.166,
+    "heapEndMiB": 9.692,
+    "nodes": 1184,
+    "svgNodes": 472,
+    "particles": 0,
+    "mainMsPerSec": {
+      "ScriptDuration": 114.545,
+      "LayoutDuration": 17.009,
+      "RecalcStyleDuration": 337.429,
+      "TaskDuration": 811.353
+    },
+    "trace": {
+      "span": 2916.842,
+      "mainUtilPct": 79.91,
+      "longTasks": 1,
+      "perSecond": {
+        "prepaint": 29.845,
+        "paint": 197.092,
+        "mainCommit": 40.899,
+        "raster": 19.759,
+        "minorGC": 1.333
+      },
+      "counts": {
+        "prepaint": 167,
+        "paint": 187,
+        "mainCommit": 255,
+        "raster": 4452,
+        "minorGC": 2
+      }
+    },
+    "disable": []
+  },
+  {
+    "label": "release",
+    "device": "mobile",
+    "scenario": "combined",
+    "mode": "preview",
+    "seed": "04192",
+    "cpu": 4,
+    "requestedQuality": "balanced",
+    "actualQuality": "balanced",
+    "dpr": 3,
+    "sampleMs": 2916.3,
+    "fps": 54.178,
+    "median": 16.7,
+    "p95": 33.3,
+    "p99": 50.4,
+    "missed60": 17,
+    "artworkChanges": 0,
+    "paintFps": "30",
+    "longObserver": 2,
+    "maxLong": 77,
+    "reactCommits": 0,
+    "reactActualMs": null,
+    "heapStartMiB": 8.991,
+    "heapEndMiB": 7.666,
+    "nodes": 1158,
+    "svgNodes": 472,
+    "particles": 214,
+    "mainMsPerSec": {
+      "ScriptDuration": 196.217,
+      "LayoutDuration": 15.322,
+      "RecalcStyleDuration": 350.662,
+      "TaskDuration": 879.688
+    },
+    "trace": {
+      "span": 2916.778,
+      "mainUtilPct": 86.924,
+      "longTasks": 2,
+      "perSecond": {
+        "prepaint": 34.871,
+        "paint": 151.699,
+        "mainCommit": 50.62,
+        "raster": 20.153,
+        "minorGC": 1.263,
+        "majorGC": 16.261
+      },
+      "counts": {
+        "prepaint": 158,
+        "paint": 172,
+        "mainCommit": 244,
+        "raster": 4387,
+        "minorGC": 2,
+        "majorGC": 1
+      }
+    },
+    "disable": []
+  },
+  {
+    "label": "release",
+    "device": "mobile",
+    "scenario": "combined",
+    "mode": "inspector",
+    "seed": "04192",
+    "cpu": 4,
+    "requestedQuality": "balanced",
+    "actualQuality": "balanced",
+    "dpr": 3,
+    "sampleMs": 2916.1,
+    "fps": 52.124,
+    "median": 16.7,
+    "p95": 33.4,
+    "p99": 33.9,
+    "missed60": 23,
+    "artworkChanges": 0,
+    "paintFps": "33",
+    "longObserver": 1,
+    "maxLong": 55,
+    "reactCommits": 7,
+    "reactActualMs": null,
+    "heapStartMiB": 8.582,
+    "heapEndMiB": 10.464,
+    "nodes": 1184,
+    "svgNodes": 472,
+    "particles": 213,
+    "mainMsPerSec": {
+      "ScriptDuration": 180.57,
+      "LayoutDuration": 22.942,
+      "RecalcStyleDuration": 367.954,
+      "TaskDuration": 928.649
+    },
+    "trace": {
+      "span": 2912.568,
+      "mainUtilPct": 91.771,
+      "longTasks": 1,
+      "perSecond": {
+        "prepaint": 39.292,
+        "paint": 180.557,
+        "mainCommit": 55.394,
+        "raster": 21.06,
+        "minorGC": 1.266
+      },
+      "counts": {
+        "prepaint": 152,
+        "paint": 188,
+        "mainCommit": 241,
+        "raster": 4496,
+        "minorGC": 2
+      }
+    },
+    "disable": []
+  }
+]

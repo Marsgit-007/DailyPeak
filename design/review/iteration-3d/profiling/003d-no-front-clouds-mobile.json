@@ -1,0 +1,112 @@
+[
+  {
+    "label": "003d-no-front-clouds",
+    "device": "mobile",
+    "scenario": "combined",
+    "mode": "preview",
+    "seed": "04192",
+    "cpu": 4,
+    "requestedQuality": "balanced",
+    "actualQuality": "balanced",
+    "dpr": 3,
+    "sampleMs": 2916.6,
+    "fps": 49.715,
+    "median": 16.7,
+    "p95": 33.4,
+    "p99": 50.2,
+    "missed60": 30,
+    "artworkChanges": 0,
+    "paintFps": "34",
+    "longObserver": 3,
+    "maxLong": 78,
+    "reactCommits": 0,
+    "reactActualMs": null,
+    "heapStartMiB": 9.096,
+    "heapEndMiB": 8.653,
+    "nodes": 1178,
+    "svgNodes": 491,
+    "particles": 215,
+    "mainMsPerSec": {
+      "ScriptDuration": 220.06,
+      "LayoutDuration": 16.353,
+      "RecalcStyleDuration": 394.826,
+      "TaskDuration": 952.001
+    },
+    "trace": {
+      "span": 2911.938,
+      "mainUtilPct": 93.935,
+      "longTasks": 3,
+      "perSecond": {
+        "prepaint": 35.523,
+        "mainCommit": 69.67,
+        "paint": 137.343,
+        "raster": 16.3,
+        "minorGC": 1.465,
+        "majorGC": 16.672
+      },
+      "counts": {
+        "prepaint": 145,
+        "mainCommit": 229,
+        "paint": 168,
+        "raster": 3046,
+        "minorGC": 2,
+        "majorGC": 1
+      }
+    },
+    "disable": []
+  },
+  {
+    "label": "003d-no-front-clouds",
+    "device": "mobile",
+    "scenario": "combined",
+    "mode": "inspector",
+    "seed": "04192",
+    "cpu": 4,
+    "requestedQuality": "balanced",
+    "actualQuality": "balanced",
+    "dpr": 3,
+    "sampleMs": 2933.1,
+    "fps": 35.457,
+    "median": 33.3,
+    "p95": 33.5,
+    "p99": 50.1,
+    "missed60": 72,
+    "artworkChanges": 0,
+    "paintFps": "31",
+    "longObserver": 1,
+    "maxLong": 68,
+    "reactCommits": 7,
+    "reactActualMs": null,
+    "heapStartMiB": 7.873,
+    "heapEndMiB": 9.703,
+    "nodes": 1204,
+    "svgNodes": 491,
+    "particles": 213,
+    "mainMsPerSec": {
+      "ScriptDuration": 200.286,
+      "LayoutDuration": 23.771,
+      "RecalcStyleDuration": 406.208,
+      "TaskDuration": 987.019
+    },
+    "trace": {
+      "span": 2931.524,
+      "mainUtilPct": 97.633,
+      "longTasks": 1,
+      "perSecond": {
+        "prepaint": 40.799,
+        "paint": 173.587,
+        "mainCommit": 70.405,
+        "raster": 17.291,
+        "minorGC": 1.543
+      },
+      "counts": {
+        "prepaint": 104,
+        "paint": 186,
+        "mainCommit": 192,
+        "raster": 3160,
+        "minorGC": 2
+      }
+    },
+    "disable": []
+  }
+]

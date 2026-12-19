@@ -1,0 +1,114 @@
+[
+  {
+    "label": "003d-material-frozen",
+    "device": "desktop",
+    "scenario": "combined",
+    "mode": "preview",
+    "seed": "04192",
+    "cpu": 1,
+    "requestedQuality": "high",
+    "actualQuality": "high",
+    "dpr": 1,
+    "sampleMs": 2916.5,
+    "fps": 46.288,
+    "median": 16.7,
+    "p95": 33.4,
+    "p99": 33.4,
+    "missed60": 40,
+    "artworkChanges": 0,
+    "paintFps": "53",
+    "longObserver": 0,
+    "maxLong": 0,
+    "reactCommits": 0,
+    "reactActualMs": null,
+    "heapStartMiB": 9.405,
+    "heapEndMiB": 7.38,
+    "nodes": 1192,
+    "svgNodes": 506,
+    "particles": 301,
+    "mainMsPerSec": {
+      "ScriptDuration": 82.576,
+      "LayoutDuration": 7.64,
+      "RecalcStyleDuration": 160.845,
+      "TaskDuration": 407.189
+    },
+    "trace": {
+      "span": 2928.215,
+      "mainUtilPct": 39.903,
+      "longTasks": 0,
+      "perSecond": {
+        "raster": 53.966,
+        "prepaint": 16.928,
+        "paint": 72.652,
+        "mainCommit": 25.945,
+        "minorGC": 1.128,
+        "majorGC": 2.509
+      },
+      "counts": {
+        "raster": 8501,
+        "prepaint": 135,
+        "paint": 270,
+        "mainCommit": 270,
+        "minorGC": 4,
+        "majorGC": 1
+      }
+    },
+    "disable": []
+  },
+  {
+    "label": "003d-material-frozen",
+    "device": "desktop",
+    "scenario": "combined",
+    "mode": "inspector",
+    "seed": "04192",
+    "cpu": 1,
+    "requestedQuality": "high",
+    "actualQuality": "high",
+    "dpr": 1,
+    "sampleMs": 2916.5,
+    "fps": 42.86,
+    "median": 16.8,
+    "p95": 33.4,
+    "p99": 33.5,
+    "missed60": 50,
+    "artworkChanges": 0,
+    "paintFps": "49",
+    "longObserver": 0,
+    "maxLong": 0,
+    "reactCommits": 7,
+    "reactActualMs": null,
+    "heapStartMiB": 8.308,
+    "heapEndMiB": 7.699,
+    "nodes": 1218,
+    "svgNodes": 506,
+    "particles": 301,
+    "mainMsPerSec": {
+      "ScriptDuration": 90.836,
+      "LayoutDuration": 11.833,
+      "RecalcStyleDuration": 189.229,
+      "TaskDuration": 498.192
+    },
+    "trace": {
+      "span": 2934.277,
+      "mainUtilPct": 49.025,
+      "longTasks": 0,
+      "perSecond": {
+        "raster": 64.724,
+        "prepaint": 21.765,
+        "paint": 91.694,
+        "mainCommit": 34.242,
+        "minorGC": 1.522,
+        "majorGC": 2.568
+      },
+      "counts": {
+        "raster": 7917,
+        "prepaint": 125,
+        "paint": 261,
+        "mainCommit": 250,
+        "minorGC": 4,
+        "majorGC": 1
+      }
+    },
+    "disable": []
+  }
+]
