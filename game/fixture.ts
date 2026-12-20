@@ -1,4 +1,5 @@
-import { dailyIdentity, normaliseAnswer, type DailyMountain } from "./daily";
+import { dailyIdentity, type DailyMountain } from "./daily";
+import { matchRecallAnswers } from "./recall-matching";
 import type { Resolution, Rules, Validator } from "./run";
 import { traversalWorld } from "../environment/vertical-traversal";
 
@@ -42,7 +43,7 @@ export function fixtureMountain(day: Date): DailyMountain {
 
 // Review values only. No altitude reward or altitude-based qualification is defined for Final Five.
 export const fixtureRules: Rules = {
-  version: "fixture-rules-1",
+  version: "fixture-rules-2",
   countdownMs: 3000,
   attempt: { starts: "run", durationMs: { standard: 30 * 60_000, extended: 30 * 60_000, untimed: 30 * 60_000 } },
   timeMs: {
@@ -66,13 +67,5 @@ export const fixtureValidator: Validator = (challenge, values): Resolution[] => 
     return statement ? [{ value: statement.text, id: statement.id, classification: statement.true ? "correct" : "incorrect",
       explanation: statement.explanation }] : [];
   });
-  const seen = new Set<string>();
-  return values.map((value) => {
-    const key = normaliseAnswer(value);
-    const match = challenge.answers.find((answer) => [answer.text, ...answer.aliases].some((alias) => normaliseAnswer(alias) === key));
-    if (!match) return { value, classification: "incorrect" };
-    const classification = seen.has(match.id) ? "duplicate" : "correct";
-    seen.add(match.id);
-    return { value, id: match.id, classification };
-  });
+  return matchRecallAnswers(challenge.answers, values);
 };

@@ -36,8 +36,30 @@ export function puzzleDate(value: string) {
   return Number.isFinite(date.getTime()) && dailyIdentity(date).date === value ? date : undefined;
 }
 
-export const normaliseAnswer = (value: string) => value.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+// Neutral draft duplicate checks only: NFC plus ordinary/ASCII-whitespace
+// handling, preserving invisible characters, punctuation, accents and distinct
+// spellings so draft editing never strips a guess into a different one.
+export const normaliseAnswer = (value: string) =>
+  value.normalize("NFC").toLowerCase().replace(/[ \t\n\v\f\r]+/g, " ").replace(/^ | $/g, "");
 
+// Recall keys only: NFC, case-insensitive, ordinary space and standard ASCII
+// whitespace collapsed. Accents, punctuation, word boundaries and exact digit
+// sequences are preserved. Invisible, default-ignorable, joiner, format,
+// non-ordinary-space and control characters reject the whole key rather than
+// being stripped into an acceptable match.
+const recallOrdinaryWhitespace = new Set([" ", "\t", "\n", "\v", "\f", "\r"]);
+const unsafeRecallCharacter = new RegExp("[\\p{C}\\p{Z}\\p{Default_Ignorable_Code_Point}\\u2800]", "u");
+function hasRejectedRecallCharacter(value: string): boolean {
+  for (const char of value) {
+    if (!recallOrdinaryWhitespace.has(char) && unsafeRecallCharacter.test(char)) return true;
+  }
+  return false;
+}
+export function normalizeRecallKey(value: string): string {
+  if (typeof value !== "string" || hasRejectedRecallCharacter(value)) return "";
+  return value.normalize("NFC").toLowerCase().replace(/ς/g, "σ").normalize("NFC")
+    .replace(/[ \t\n\v\f\r]+/g, " ").replace(/^ | $/g, "");
+}
 export function challenges(mountain: PlayableMountain, stage: Stage): readonly Challenge[] {
   const { stages } = mountain;
   if (stage === "impossible") return stages.impossible;
@@ -69,8 +91,18 @@ export function validateMountain(mountain: PlayableMountain): string[] {
       !["correct", "plausibleWrong", "impossible"].every((classification) => q.options.some((o) => o.classification === classification)) ||
       !unique(q.options.map((o) => o.id)) ||
       q.options.some((o) => !o.text.trim() || !o.explanation.trim()))) errors.push(`${q.id}: invalid options`);
-    if (q.kind === "recall" && (!q.answers.length || !unique(q.answers.map((a) => a.id)) ||
-      !unique(q.answers.flatMap((a) => [a.text, ...a.aliases]).map(normaliseAnswer)))) errors.push(`${q.id}: invalid answer keys`);
+    if (q.kind === "recall") {
+      const keys = new Set<string>();
+      let invalidKeys = !q.answers.length || !unique(q.answers.map((a) => a.id));
+      for (const answer of q.answers) {
+        for (const form of [answer.text, ...answer.aliases]) {
+          const key = normalizeRecallKey(form);
+          if (key === "" || keys.has(key)) invalidKeys = true;
+          keys.add(key);
+        }
+      }
+      if (invalidKeys) errors.push(`${q.id}: invalid answer keys`);
+    }
     if (q.kind === "finalFive" && (q.statements.length !== 10 || q.statements.filter((s) => s.true).length !== 5 ||
       !unique(q.statements.map((s) => s.id)) || q.statements.some((s) => !s.text.trim() || !s.explanation.trim())))
       errors.push(`${q.id}: expected ten explained statements with five true`);

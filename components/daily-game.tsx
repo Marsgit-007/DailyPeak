@@ -10,6 +10,12 @@ import { useDailyRun } from "./use-daily-run";
 import { DailyShell, ScenePanel } from "./daily-shell";
 import { metres } from "../environment/vertical-traversal";
 
+// Only ordinary space and standard ASCII whitespace are trimmed from a draft
+// entry. Invisible characters such as a byte order mark are preserved in the
+// stored guess so lock-time matching can reject them rather than hiding them.
+const trimAsciiWhitespace = (value: string) =>
+  value.replace(/^[ \t\n\v\f\r]+/, "").replace(/[ \t\n\v\f\r]+$/, "");
+
 function AnswerInput({ question, draft, cap, change, lock }: {
   question: Challenge; draft: Submission; cap: number; change: (submission: Submission) => void; lock: () => void;
 }) {
@@ -17,19 +23,20 @@ function AnswerInput({ question, draft, cap, change, lock }: {
   const [hint, setHint] = useState("");
   function add(event: FormEvent) {
     event.preventDefault();
-    if (draft.kind !== "recall" || !text.trim() || draft.guesses.length >= cap) return;
-    if (draft.guesses.some((guess) => normaliseAnswer(guess) === normaliseAnswer(text))) {
+    const guess = trimAsciiWhitespace(text);
+    if (draft.kind !== "recall" || !guess || draft.guesses.length >= cap) return;
+    if (draft.guesses.some((existing) => normaliseAnswer(existing) === normaliseAnswer(guess))) {
       setHint("That guess is already on your list.");
       return;
     }
-    change({ kind: "recall", guesses: [...draft.guesses, text.trim()] });
+    change({ kind: "recall", guesses: [...draft.guesses, guess] });
     setText("");
     setHint("");
   }
   if (question.kind === "recall" && draft.kind === "recall") return <>
     <form className="daily-guess" onSubmit={add}>
       <input aria-label="Recall answer" value={text} maxLength={150} autoComplete="off" onChange={(event) => setText(event.target.value)} />
-      <button type="submit" disabled={!text.trim() || draft.guesses.length >= cap}>Add</button>
+      <button type="submit" disabled={!trimAsciiWhitespace(text) || draft.guesses.length >= cap}>Add</button>
     </form>
     {hint && <p role="status">{hint}</p>}
     <ul className="daily-guesses" aria-label="Saved guesses">

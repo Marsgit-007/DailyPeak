@@ -7,7 +7,8 @@ require.extensions[".ts"] = (module, file) => module._compile(ts.transpileModule
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText, file);
 
-const { dailyIdentity, validateMountain } = require("../game/daily.ts");
+const { dailyIdentity, normalizeRecallKey, normaliseAnswer, validateMountain } = require("../game/daily.ts");
+const { matchRecallAnswers } = require("../game/recall-matching.ts");
 const { fixtureMountain, fixtureRules, fixtureValidator } = require("../game/fixture.ts");
 const { createRunEngine, initialRun } = require("../game/run.ts");
 const { applyRun, emptyRun, readRun, restoreRun, runKey, writeRun } = require("../game/storage.ts");
@@ -50,6 +51,17 @@ function lock(attempt, advance = 0) {
 }
 function finishVisual(attempt) {
   return attempt.send({ type: "visualDone", id: attempt.state.request.id });
+}
+function openRecall(attempt) {
+  openBase(attempt);
+  draft(attempt, { kind: "impossible", option: "east" });
+  lock(attempt);
+  attempt.send({ type: "continue" });
+  finishVisual(attempt);
+  attempt.send({ type: "choose", challenge: "permits" });
+  attempt.send({ type: "tick" }, 3000);
+  assert.equal(attempt.state.phase, "active");
+  assert.equal(attempt.state.stage, "recall");
 }
 
 test("daily identity and content are stable across UTC offsets, then rotate at midnight", () => {
@@ -327,4 +339,452 @@ test("Base Camp failure and deadline ties are terminal, and overall expiry prese
   assert.equal(stale.saved.state.outcome, "abandoned");
   assert.equal(stale.saved.state.altitude, 800);
   assert.deepEqual(stale.events.map(({ type }) => type), ["runFailed"]);
+});
+
+test("Recall exact normalized matching resolves canonical, alias and normalized forms", () => {
+  // A normalized key claimed by multiple canonical IDs fails closed even for a
+  // raw exact spelling, in either answer order.
+  assert.deepEqual(matchRecallAnswers([
+    { id: "alias", text: "Other", aliases: ["Pine"] },
+    { id: "canonical", text: "Pine", aliases: [] },
+  ], ["Pine"]), [{ value: "Pine", classification: "incorrect" }]);
+  const colliding = [
+    { id: "a", text: "Route 12345", aliases: [] },
+    { id: "b", text: "Other", aliases: ["route 12345"] },
+  ];
+  for (const ordered of [colliding, [...colliding].reverse()]) {
+    assert.deepEqual(matchRecallAnswers(ordered, ["Route 12345", "route 12345"]), [
+      { value: "Route 12345", classification: "incorrect" },
+      { value: "route 12345", classification: "incorrect" },
+    ]);
+  }
+  assert.deepEqual(matchRecallAnswers([
+    { id: "alias", text: "Other", aliases: ["Mount Pine"] },
+    { id: "normalized", text: "mount  pine!", aliases: [] },
+  ], ["Mount Pine"]), [{ value: "Mount Pine", id: "alias", classification: "correct" }]);
+
+  const normalized = matchRecallAnswers([
+    { id: "cafe", text: "Café", aliases: [] },
+    { id: "pine", text: "Pine", aliases: ["Mount Pine"] },
+  ], ["  CAFÉ  ", "mount   PINE", "Pine", "CAFÉ!!", "Cafe", "Píne"]);
+  assert.deepEqual(normalized.map((entry) => [entry.id, entry.classification]),
+    [["cafe", "correct"], ["pine", "correct"], ["pine", "duplicate"],
+      [undefined, "incorrect"], [undefined, "incorrect"], [undefined, "incorrect"]]);
+  assert.equal(normalizeRecallKey("  Café — Pine!! "), "café — pine!!");
+  assert.equal(normalizeRecallKey("Mountains"), "mountains");
+  assert.equal(normalizeRecallKey("The Pine"), "the pine");
+  assert.equal(normalizeRecallKey("!!!"), "!!!");
+  assert.equal(normalizeRecallKey("Cafe" + String.fromCharCode(0x301)), "café");
+  assert.equal(normalizeRecallKey("Route 001"), "route 001");
+  assert.equal(normalizeRecallKey("Mount" + String.fromCharCode(9) + "Pine"), "mount pine");
+  assert.equal(normalizeRecallKey("Mount" + String.fromCharCode(0x2060) + "Pine"), "");
+  assert.equal(normalizeRecallKey("Mount" + String.fromCharCode(0x2800) + "Pine"), "");
+  // Neutral draft normalization preserves invalid and fullwidth characters as
+  // distinct guesses while still folding case and ASCII whitespace.
+  assert.notEqual(normaliseAnswer(String.fromCharCode(0xfeff) + "Pine"), normaliseAnswer("Pine"));
+  assert.notEqual(normaliseAnswer(String.fromCharCode(0xa0) + "Pine"), normaliseAnswer("Pine"));
+  assert.notEqual(normaliseAnswer("Ｐine"), normaliseAnswer("Pine"));
+  assert.equal(normaliseAnswer("  PiNe" + String.fromCharCode(9)), "pine");
+
+  // Owner revision: fuzzy matching is disabled entirely, so deletions and
+  // transpositions alike fail unless the exact form is curated.
+  const unsafe = matchRecallAnswers([
+    { id: "mountain", text: "Mountain", aliases: [] },
+  ], ["Mountains", "The Mountain", "Mountan", "Mountian"]);
+  assert.deepEqual(unsafe, [
+    { value: "Mountains", classification: "incorrect" },
+    { value: "The Mountain", classification: "incorrect" },
+    { value: "Mountan", classification: "incorrect" },
+    { value: "Mountian", classification: "incorrect" },
+  ]);
+  const explicit = matchRecallAnswers([
+    { id: "mountain", text: "Mountain", aliases: ["Mountains", "The Mountain"] },
+  ], ["Mountains", "The Mountain"]);
+  assert.deepEqual(explicit.map((entry) => [entry.id, entry.classification]),
+    [["mountain", "correct"], ["mountain", "duplicate"]]);
+});
+
+test("Recall singular and plural variants require explicit aliases in either direction", () => {
+  for (const [singular, plural] of [
+    ["Woman", "Women"], ["Snowman", "Snowmen"], ["Fisherman", "Fishermen"],
+    ["Plateau", "Plateaux"], ["Formula", "Formulae"], ["Passerby", "Passersby"],
+  ]) {
+    for (const [text, value] of [[singular, plural], [plural, singular]]) {
+      const answer = { id: "one", text, aliases: [] };
+      assert.deepEqual(matchRecallAnswers([answer], [value]), [{ value, classification: "incorrect" }]);
+      assert.deepEqual(matchRecallAnswers([{ ...answer, aliases: [value] }], [value]),
+        [{ value, id: answer.id, classification: "correct" }]);
+    }
+  }
+});
+
+test("Recall rejects near-spellings and altered numeric sequences in either answer order", () => {
+  const cases = [
+    ["Pine", "Pime"], ["Birch", "Bxrch", "Birhc"], ["Juniper", "Junxper", "Juinper"],
+    ["Mountain", "Mountan", "Mountian", "Mountaxn", "Mountxxn", "Xountxxn"],
+    ["Martial Law", "Marital Law"], ["Horse Trials", "Horse Trails"],
+    ["Route 12345", "Route 13245", "Route 012345", "Route 12,345"],
+  ];
+  const answers = cases.map(([text]) => ({ id: text, text, aliases: [] }));
+  const guesses = cases.flat();
+  const expected = cases.flatMap(([text, ...misses]) => [
+    { value: text, id: text, classification: "correct" },
+    ...misses.map((value) => ({ value, classification: "incorrect" })),
+  ]);
+  for (const ordered of [answers, [...answers].reverse()]) {
+    assert.deepEqual(matchRecallAnswers(ordered, guesses), expected);
+  }
+});
+
+test("Recall matcher rejects ambiguous, incomplete, unrelated and malicious guesses without leaking candidates", () => {
+  const answers = [
+    { id: "birch", text: "Birch", aliases: [] },
+    { id: "burch", text: "Burch", aliases: [] },
+    { id: "pine", text: "Pine", aliases: ["Mount Pine"] },
+  ];
+  const script = "<script>alert(1)</script>";
+  const guesses = ["Bxrch", "Birc", "Pin", "", "   ", "!!!", "Granite", script, "x".repeat(5000),
+    "Mount", String.fromCharCode(0, 8203) + "!!!", "Pine🔥"];
+  const results = matchRecallAnswers(answers, guesses);
+  assert.deepEqual(results.map((entry) => [entry.classification, entry.id]), [
+    ["incorrect", undefined], ["incorrect", undefined], ["incorrect", undefined],
+    ["incorrect", undefined], ["incorrect", undefined], ["incorrect", undefined],
+    ["incorrect", undefined], ["incorrect", undefined], ["incorrect", undefined],
+    ["incorrect", undefined], ["incorrect", undefined], ["incorrect", undefined],
+  ]);
+  assert.deepEqual(results.map((entry) => entry.value), guesses);
+  assert.deepEqual(results[7], { value: script, classification: "incorrect" });
+});
+
+test("Recall rejects invisible or malformed characters at boundaries and between words", () => {
+  const answers = [...mountain.stages.recall[0].answers, { id: "film", text: "A Quiet Place", aliases: [] }];
+  for (const char of ["\u2060", "\u200d", "\u200c", "\ufeff", "\0", "\u202e", "\ufe0f",
+    "\u{e0100}", "\u00a0", "\u180f", "\u034f", "\ud800", String.fromCharCode(0x2800)]) {
+    const guesses = [char + "Mount Pine", "Mount Pine" + char, "Mount" + char + "Pine",
+      "Mount " + char + "Pine", char + "A Quiet Place", "A" + char + "Quiet Place"];
+    for (const ordered of [answers, [...answers].reverse()]) {
+      assert.deepEqual(matchRecallAnswers(ordered, guesses),
+        guesses.map((value) => ({ value, classification: "incorrect" })));
+    }
+  }
+  for (const value of ["Mount Pine", "Mount\tPine", "  mount   PINE "]) {
+    assert.deepEqual(matchRecallAnswers(answers, [value]), [{ value, id: "0", classification: "correct" }]);
+  }
+});
+
+test("Recall rejects fragments, joined words and transpositions without exposing candidates", () => {
+  const answers = ["Birch", "Alder", "Juniper", "Ridge", "Mountain"].map((text) => ({ id: text, text, aliases: [] }));
+  answers.push({ id: "pine", text: "Pine", aliases: ["Mount Pine"] });
+  const guesses = ["irch", "lder", "uniper", "idge", "ountai", "unt Pine", "Mountan", "Mountian",
+    "MountPin", "ountPine", "Moun Pin", "AMount Pine", "AnMount Pine"];
+  const waypoints = mountain.stages.recall[1].answers;
+  const incomplete = ["MountTar", "MountTarn", "Muont Tarn", "Moun Tar"];
+  for (const [accepted, rejected] of [[answers, guesses], [waypoints, incomplete]]) {
+    assert.deepEqual(matchRecallAnswers(accepted, rejected),
+      rejected.map((value) => ({ value, classification: "incorrect" })));
+  }
+});
+
+test("Recall exclusions apply across every accepted spelling of a canonical answer", () => {
+  const whale = matchRecallAnswers([
+    { id: "whale", text: "Gray Whale", aliases: ["Grey Whale"] },
+  ], ["Gray Whales", "Gray Whale", "Grey Whale"]);
+  assert.deepEqual(whale.map((entry) => [entry.classification, entry.id]), [
+    ["incorrect", undefined], ["correct", "whale"], ["duplicate", "whale"],
+  ]);
+  assert.deepEqual(whale[0], { value: "Gray Whales", classification: "incorrect" });
+
+  const mount = matchRecallAnswers([
+    { id: "mount-grey", text: "Mount Grey", aliases: ["Mount Gray"] },
+  ], ["Mount Gra", "Mount Gray", "Mount Grey"]);
+  assert.deepEqual(mount.map((entry) => [entry.classification, entry.id]), [
+    ["incorrect", undefined], ["correct", "mount-grey"], ["duplicate", "mount-grey"],
+  ]);
+  assert.deepEqual(mount[0], { value: "Mount Gra", classification: "incorrect" });
+});
+
+test("Recall typo, plural and ambiguous interactions resolve across the complete set in either answer order", () => {
+  const permits = structuredClone(mountain).stages.recall[0].answers;
+  // Owner revision: exact matching only, so substitution (Moumt) and
+  // transposition (Muont) typos alike fail unless curated.
+  assert.deepEqual(matchRecallAnswers(permits, ["Moumt Pine"]),
+    [{ value: "Moumt Pine", classification: "incorrect" }]);
+  assert.deepEqual(matchRecallAnswers(permits, ["Muont Pine"]),
+    [{ value: "Muont Pine", classification: "incorrect" }]);
+  assert.deepEqual(matchRecallAnswers(permits, ["Moumt Pines"]),
+    [{ value: "Moumt Pines", classification: "incorrect" }]);
+  assert.deepEqual(matchRecallAnswers(
+    [{ id: "0", text: "Pine", aliases: ["Mount Pine", "Mount Pines"] }], ["Mount Pines"]),
+  [{ value: "Mount Pines", id: "0", classification: "correct" }]);
+
+  for (const answers of [permits, [...permits].reverse()]) {
+    assert.deepEqual(matchRecallAnswers(answers, ["Moumt Pines"]),
+      [{ value: "Moumt Pines", classification: "incorrect" }]);
+    assert.deepEqual(matchRecallAnswers(answers, ["MountPines"]),
+      [{ value: "MountPines", classification: "incorrect" }]);
+    // Owner revision: joined words fail unless the joined form itself is curated.
+    assert.deepEqual(matchRecallAnswers(answers, ["MountPine"]),
+      [{ value: "MountPine", classification: "incorrect" }]);
+    assert.deepEqual(matchRecallAnswers(answers, ["AMount Pine", "AnMount Pine", "Moun Pin"]), [
+      { value: "AMount Pine", classification: "incorrect" },
+      { value: "AnMount Pine", classification: "incorrect" },
+      { value: "Moun Pin", classification: "incorrect" },
+    ]);
+  }
+  const withPlural = permits.map((answer) => answer.id === "0"
+    ? { ...answer, aliases: ["Mount Pine", "Mount Pines"] } : answer);
+  for (const answers of [withPlural, [...withPlural].reverse()]) {
+    assert.deepEqual(matchRecallAnswers(answers, ["Muont Pine", "Muont Pines"]), [
+      { value: "Muont Pine", classification: "incorrect" },
+      { value: "Muont Pines", classification: "incorrect" },
+    ]);
+  }
+
+  const eleven = [...permits, { id: "10", text: "Mount Pike", aliases: [] }];
+  for (const answers of [eleven, [...eleven].reverse()]) {
+    assert.deepEqual(matchRecallAnswers(answers, ["Moumt Pine", "Mount Pines", "Mount Pikes"]), [
+      { value: "Moumt Pine", classification: "incorrect" },
+      { value: "Mount Pines", classification: "incorrect" },
+      { value: "Mount Pikes", classification: "incorrect" },
+    ]);
+  }
+
+  const mountainAndPine = [
+    { id: "mountain", text: "Mountain", aliases: [] },
+    { id: "0", text: "Pine", aliases: ["Mount Pine"] },
+  ];
+  for (const answers of [mountainAndPine, [...mountainAndPine].reverse()]) {
+    assert.deepEqual(matchRecallAnswers(answers, ["The Mountain"]),
+      [{ value: "The Mountain", classification: "incorrect" }]);
+  }
+
+  assert.deepEqual(matchRecallAnswers([{ id: "passerby", text: "Passerby", aliases: [] }], ["Passersby"]),
+    [{ value: "Passersby", classification: "incorrect" }]);
+  assert.deepEqual(matchRecallAnswers([{ id: "passerby", text: "Passersby", aliases: [] }], ["Passerby"]),
+    [{ value: "Passerby", classification: "incorrect" }]);
+  assert.deepEqual(matchRecallAnswers([{ id: "passerby", text: "Passerby", aliases: ["Passersby"] }], ["Passersby"]),
+    [{ value: "Passersby", id: "passerby", classification: "correct" }]);
+  assert.deepEqual(matchRecallAnswers([{ id: "passerby", text: "Passersby", aliases: ["Passerby"] }], ["Passerby"]),
+    [{ value: "Passerby", id: "passerby", classification: "correct" }]);
+});
+
+test("Recall singular and plural joined forms are protected in both directions", () => {
+  // Owner revision: joined words fail unless the joined form itself is curated,
+  // superseding the earlier positive controls for MountPines/MountainWomen.
+  const pluralAnswers = [
+    { id: "pines", text: "Pines", aliases: ["Mount Pines"] },
+    { id: "mountain-women", text: "Mountain Women", aliases: [] },
+  ];
+  for (const answers of [pluralAnswers, [...pluralAnswers].reverse()]) {
+    assert.deepEqual(matchRecallAnswers(answers, ["MountPine", "MountainWoman", "MountPines", "MountainWomen",
+      "Mount Pines", "Mountain Women"]), [
+      { value: "MountPine", classification: "incorrect" },
+      { value: "MountainWoman", classification: "incorrect" },
+      { value: "MountPines", classification: "incorrect" },
+      { value: "MountainWomen", classification: "incorrect" },
+      { value: "Mount Pines", id: "pines", classification: "correct" },
+      { value: "Mountain Women", id: "mountain-women", classification: "correct" },
+    ]);
+  }
+  const singularAliases = [
+    { id: "pines", text: "Pines", aliases: ["Mount Pines", "Mount Pine"] },
+    { id: "mountain-women", text: "Mountain Women", aliases: ["Mountain Woman"] },
+  ];
+  for (const answers of [singularAliases, [...singularAliases].reverse()]) {
+    assert.deepEqual(matchRecallAnswers(answers, ["MountPine", "MountainWoman", "Mount Pine", "Mountain Woman"]), [
+      { value: "MountPine", classification: "incorrect" },
+      { value: "MountainWoman", classification: "incorrect" },
+      { value: "Mount Pine", id: "pines", classification: "correct" },
+      { value: "Mountain Woman", id: "mountain-women", classification: "correct" },
+    ]);
+  }
+  assert.deepEqual(matchRecallAnswers(
+    [{ id: "pines", text: "Pines", aliases: ["MountPine"] }], ["MountPine"]),
+  [{ value: "MountPine", id: "pines", classification: "correct" }]);
+});
+
+test("Recall article changes are rejected independently of spelling corrections in either answer order", () => {
+  const quietAndPine = [
+    { id: "quiet", text: "A Quiet Place", aliases: [] },
+    { id: "0", text: "Pine", aliases: ["Mount Pine"] },
+  ];
+  for (const answers of [quietAndPine, [...quietAndPine].reverse()]) {
+    // Owner revision: substitution typos (Plaxe), transpositions (Queit) and
+    // joined words (QuietPlace) all fail unless curated.
+    assert.deepEqual(matchRecallAnswers(answers, ["An Quiet Place", "An Quiet Plaxe", "A Quiet Plaxe", "A Queit Place"]), [
+      { value: "An Quiet Place", classification: "incorrect" },
+      { value: "An Quiet Plaxe", classification: "incorrect" },
+      { value: "A Quiet Plaxe", classification: "incorrect" },
+      { value: "A Queit Place", classification: "incorrect" },
+    ]);
+    assert.deepEqual(matchRecallAnswers(answers, ["An QuietPlace", "An Qui et Place", "A QuietPlace", "A Queit Place"]), [
+      { value: "An QuietPlace", classification: "incorrect" },
+      { value: "An Qui et Place", classification: "incorrect" },
+      { value: "A QuietPlace", classification: "incorrect" },
+      { value: "A Queit Place", classification: "incorrect" },
+    ]);
+    assert.deepEqual(matchRecallAnswers(answers, ["AnQuiet Place", "AQuiet Place"]), [
+      { value: "AnQuiet Place", classification: "incorrect" },
+      { value: "AQuiet Place", classification: "incorrect" },
+    ]);
+  }
+  assert.deepEqual(matchRecallAnswers(
+    [{ id: "quiet", text: "A Quiet Place", aliases: ["An Quiet Place"] }],
+    ["An QuietPlace", "An Qui et Place", "An Quiet Place"]), [
+    { value: "An QuietPlace", classification: "incorrect" },
+    { value: "An Qui et Place", classification: "incorrect" },
+    { value: "An Quiet Place", id: "quiet", classification: "correct" },
+  ]);
+  assert.deepEqual(matchRecallAnswers(
+    [{ id: "island", text: "Island", aliases: ["An Island"] }], ["A Island", "A Islend", "An Islend", "An Isalnd"]), [
+    { value: "A Island", classification: "incorrect" },
+    { value: "A Islend", classification: "incorrect" },
+    { value: "An Islend", classification: "incorrect" },
+    { value: "An Isalnd", classification: "incorrect" },
+  ]);
+});
+
+test("Recall matcher rejects whole-token omissions and transpositions alike", () => {
+  const answers = [
+    { id: "vitamin", text: "Vitamin B Complex", aliases: [] },
+    { id: "mountain", text: "Mountain", aliases: [] },
+  ];
+  for (const ordered of [answers, [...answers].reverse()]) {
+    const results = matchRecallAnswers(ordered, ["Vitamin Complex", "Mountian", "Vitamin B Complex"]);
+    assert.deepEqual(results.map((entry) => [entry.classification, entry.id]), [
+      ["incorrect", undefined], ["incorrect", undefined], ["correct", "vitamin"],
+    ]);
+    assert.deepEqual(results[0], { value: "Vitamin Complex", classification: "incorrect" });
+  }
+});
+
+test("Canonical duplicates resolve once in submission order across exact, alias and normalized variants", () => {
+  const guesses = ["Mountian", "Mountain", "  MOUNTAIN  ", "Pine", "Mount Pine", "pine"];
+  const results = matchRecallAnswers([
+    { id: "pine", text: "Pine", aliases: ["Mount Pine"] },
+    { id: "mountain", text: "Mountain", aliases: [] },
+  ], guesses);
+  assert.deepEqual(results.map((entry) => [entry.id, entry.classification]), [
+    [undefined, "incorrect"], ["mountain", "correct"], ["mountain", "duplicate"],
+    ["pine", "correct"], ["pine", "duplicate"], ["pine", "duplicate"],
+  ]);
+  assert.deepEqual(results.map((entry) => entry.value), guesses);
+});
+
+test("Recall editorial validation rejects empty and normalized cross-answer collisions beyond the first ten answers", () => {
+  const collision = structuredClone(mountain);
+  collision.stages.recall[0].answers.push(
+    { id: "10", text: "Extraone", aliases: [] },
+    { id: "11", text: "Extratwo", aliases: ["  PiNe  "] });
+  assert.deepEqual(validateMountain(collision), ["permits: invalid answer keys"]);
+
+  const empty = structuredClone(mountain);
+  empty.stages.recall[0].answers.push({ id: "10", text: "Extraone", aliases: [String.fromCharCode(0x2060)] });
+  assert.deepEqual(validateMountain(empty), ["permits: invalid answer keys"]);
+
+  const braille = structuredClone(mountain);
+  braille.stages.recall[0].answers.push({ id: "10", text: String.fromCharCode(0x2800), aliases: [] });
+  assert.deepEqual(validateMountain(braille), ["permits: invalid answer keys"]);
+
+  const brailleEmbedded = structuredClone(mountain);
+  brailleEmbedded.stages.recall[0].answers[0].aliases.push("Pi" + String.fromCharCode(0x2800) + "ne");
+  assert.deepEqual(validateMountain(brailleEmbedded), ["permits: invalid answer keys"]);
+
+  const within = structuredClone(mountain);
+  within.stages.recall[0].answers[0].aliases.push(" pine ");
+  assert.deepEqual(validateMountain(within), ["permits: invalid answer keys"]);
+
+  const explicit = structuredClone(mountain);
+  explicit.stages.recall[0].answers[0].aliases.push("Pinus");
+  assert.deepEqual(validateMountain(explicit), []);
+});
+
+test("Fixture Recall manual lock, timeout and journal replay use the matcher without double counting", () => {
+  const attempt = run();
+  openRecall(attempt);
+  draft(attempt, { kind: "recall", guesses: ["Granite"] });
+  assert.deepEqual(attempt.state.draft.guesses, ["Granite"]);
+  assert.equal(attempt.state.phase, "active");
+  draft(attempt, { kind: "recall", guesses: ["Birch", "Pine", "Mount Pine", "Granite"] });
+  const permits = attempt.state.challenge;
+  assert.equal(permits, "permits");
+  lock(attempt);
+  assert.deepEqual(attempt.state.result.entries.map((entry) => [entry.value, entry.id, entry.classification]), [
+    ["Birch", "4", "correct"], ["Pine", "0", "correct"],
+    ["Mount Pine", "0", "duplicate"], ["Granite", undefined, "incorrect"],
+  ]);
+  assert.equal(attempt.state.result.score, 1);
+  assert.equal(attempt.state.altitude, 1700);
+  assert.equal(attempt.state.results.length, 2);
+  const savedBeforeRepeat = attempt.saved;
+  const stateBeforeRepeat = attempt.state;
+  assert.deepEqual(attempt.send({ type: "lock", challenge: permits }), []);
+  assert.equal(attempt.saved, savedBeforeRepeat);
+  assert.equal(attempt.state, stateBeforeRepeat);
+  assert.equal(attempt.saved.journal.entries.length, savedBeforeRepeat.journal.entries.length);
+  assert.equal(attempt.state.results.length, 2);
+  assert.equal(attempt.state.altitude, 1700);
+
+  const restored = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+  assert.deepEqual(restored.state.result.entries, attempt.state.result.entries);
+  assert.equal(restored.state.altitude, 1700);
+  assert.equal(restored.state.results.length, 2);
+  assert.equal(fixtureRules.version, "fixture-rules-2");
+  assert.equal(restoreRun(JSON.stringify({ ...attempt.saved.journal, rules: "fixture-rules-1" }), attempt.engine), undefined);
+
+  const rejectedGuesses = ["MountPin", "Alder", "Willow", "Rowan", "Birch"];
+  const curatedGuesses = ["Mount Pine", "Alder", "Willow", "Rowan", "Birch"];
+  const scenarios = [
+    { guesses: rejectedGuesses, useTimeout: false, passed: false, score: 3, altitude: 2900, rope: 0,
+      classifications: ["incorrect", "correct", "correct", "correct", "correct"] },
+    { guesses: rejectedGuesses, useTimeout: true, passed: false, score: 3, altitude: 2900, rope: 0,
+      classifications: ["incorrect", "correct", "correct", "correct", "correct"] },
+    { guesses: curatedGuesses, useTimeout: false, passed: true, score: 5, altitude: 3800, rope: 10,
+      classifications: ["correct", "correct", "correct", "correct", "correct"] },
+    { guesses: curatedGuesses, useTimeout: true, passed: true, score: 5, altitude: 3800, rope: 0,
+      classifications: ["correct", "correct", "correct", "correct", "correct"] },
+  ];
+  for (const scenario of scenarios) {
+    const scenarioAttempt = run();
+    openRecall(scenarioAttempt);
+    draft(scenarioAttempt, { kind: "recall", guesses: scenario.guesses });
+    const challenge = scenarioAttempt.state.challenge;
+    assert.equal(challenge, "permits");
+    if (scenario.useTimeout) scenarioAttempt.send({ type: "tick" }, 60_000); else lock(scenarioAttempt);
+    assert.equal(scenarioAttempt.state.result.timedOut, scenario.useTimeout);
+    assert.equal(scenarioAttempt.state.result.passed, scenario.passed);
+    assert.equal(scenarioAttempt.state.result.score, scenario.score);
+    assert.equal(scenarioAttempt.state.result.ropeSeconds, scenario.rope);
+    assert.equal(scenarioAttempt.state.altitude, scenario.altitude);
+    assert.equal(scenarioAttempt.state.results.length, 2);
+    assert.deepEqual(scenarioAttempt.state.result.entries.map((entry) => entry.classification),
+      scenario.classifications);
+
+    const savedBefore = scenarioAttempt.saved;
+    const stateBefore = scenarioAttempt.state;
+    assert.deepEqual(scenarioAttempt.send({ type: "lock", challenge }), []);
+    assert.equal(scenarioAttempt.saved, savedBefore);
+    assert.equal(scenarioAttempt.state, stateBefore);
+    assert.equal(scenarioAttempt.saved.journal.entries.length, savedBefore.journal.entries.length);
+    assert.equal(scenarioAttempt.state.result.passed, scenario.passed);
+    assert.equal(scenarioAttempt.state.result.score, scenario.score);
+    assert.equal(scenarioAttempt.state.result.ropeSeconds, scenario.rope);
+    assert.equal(scenarioAttempt.state.altitude, scenario.altitude);
+
+    const scenarioRestored = restoreRun(JSON.stringify(scenarioAttempt.saved.journal), scenarioAttempt.engine);
+    assert.deepEqual(scenarioRestored.state, scenarioAttempt.state);
+  }
+
+  // Draft normalization stays neutral and distinct: invisible or fullwidth
+  // prefixes are preserved as separate draft guesses and rejected only at lock.
+  for (const prefix of [String.fromCharCode(0xfeff), String.fromCharCode(0xa0), "Ｐ"]) {
+    const distinctAttempt = run();
+    openRecall(distinctAttempt);
+    draft(distinctAttempt, { kind: "recall", guesses: [prefix + "Pine", "Pine"] });
+    assert.deepEqual(distinctAttempt.state.draft.guesses, [prefix + "Pine", "Pine"]);
+    lock(distinctAttempt);
+    assert.deepEqual(distinctAttempt.state.result.entries.map((entry) => [entry.value, entry.id, entry.classification]), [
+      [prefix + "Pine", undefined, "incorrect"], ["Pine", "0", "correct"],
+    ]);
+  }
 });

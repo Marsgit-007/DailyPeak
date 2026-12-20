@@ -1,6 +1,6 @@
 # DailyPeak documentation
 
-Version 2.0 --- modular product specification. Approved creative direction: Alpine Minimalism, palette and Living Mountain. Other parameters are proposed unless explicitly stated. No game code is included.
+Version 2.1 --- modular product specification. Approved creative direction: Alpine Minimalism, palette and Living Mountain. Other parameters are proposed unless explicitly stated. No game code is included.
 
 ## Reading order
 
@@ -48,7 +48,7 @@ Core Gameplay owns competitive rules; Answer Matching owns input acceptance; Vis
 
 ## Open decisions
 
-Brand clearance, actual UI mockups, timer and difficulty calibration, fuzzy accuracy, content throughput, final audio assets, accessibility audit, percentile calibration, technical stack and growth validation remain pending.
+Brand clearance, actual UI mockups, timer and difficulty calibration, content throughput, final audio assets, accessibility audit, percentile calibration, technical stack and growth validation remain pending.
 
 ## v1.1 change log
 
@@ -57,3 +57,7 @@ Updated 03, 04, 05, 06, 13 and 15; added 19. The new direction is continuous atm
 ## v2.0 change log
 
 All 20 documents are supplied as replacements, retaining the modular filenames. Core Gameplay v2.0 supersedes legacy three-list rules: Impossible, Recall, Final Five; delayed reveal, net penalties, Ridge-only Rope and proposed /16. Existing atmosphere, palette and camera work retained. Numerical defaults and Base plausible-wrong handling require approval; see 02. Historical v1.1 notes are context, not current rules. No code changes.
+
+## v2.1 change log
+
+Ridge answer matching is exact only in the initial release: safely normalized canonical answers and explicitly curated aliases match, with no fuzzy matching, spelling correction or plural inference (see 07). Fuzzy matching is removed from open release decisions and recorded only as a possible post-launch enhancement requiring explicit owner approval (see 18).
