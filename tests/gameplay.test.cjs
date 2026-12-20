@@ -13,6 +13,7 @@ const { fixtureMountain, fixtureRules, fixtureValidator } = require("../game/fix
 const { createRunEngine, initialRun } = require("../game/run.ts");
 const { applyRun, emptyRun, readRun, restoreRun, runKey, writeRun } = require("../game/storage.ts");
 const { advanceSummitReveal, summitRevealView } = require("../game/summit-reveal.ts");
+const { runSummary } = require("../game/run-summary.ts");
 const { baseCampMountain } = require("../game/base-camp-content.ts");
 const { baseCampEngine, baseCampRules } = require("../game/base-camp.ts");
 const { deadlineClock, remainingMs } = require("../game/timer.ts");
@@ -1357,4 +1358,367 @@ test("successful Summit completion requests the reveal cinematic exactly once an
   const restored = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
   assert.deepEqual(restored.state, attempt.state);
   assert.equal(restored.state.outcome, "succeeded");
+});
+
+// --- Task 008: terminal three-stage fixture recap ---
+
+let FixtureRecap;
+function loadFixtureRecap() {
+  if (FixtureRecap) return FixtureRecap;
+  const { Module } = require("node:module");
+  const file = require.resolve("../components/daily-game.tsx");
+  const panel = new Module(file, module);
+  const localRequire = Module.createRequire(file);
+  panel.require = (name) =>
+    ["./stage-timer", "./daily-mountain-scene", "./use-daily-run", "./daily-shell"].includes(name)
+      ? {} : localRequire(name);
+  panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, file);
+  FixtureRecap = panel.exports.FixtureRecap;
+  assert.equal(typeof FixtureRecap, "function");
+  return FixtureRecap;
+}
+function expandRecap(node) {
+  if (node === null || node === undefined || typeof node === "boolean") return null;
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(expandRecap);
+  if (typeof node.type === "function") return expandRecap(node.type(node.props));
+  return { type: node.type, props: { ...node.props, children: expandRecap(node.props?.children) } };
+}
+function collectRecapText(node, out = []) {
+  if (node === null || node === undefined) return out;
+  if (typeof node === "string") { out.push(node); return out; }
+  if (Array.isArray(node)) { node.forEach((child) => collectRecapText(child, out)); return out; }
+  collectRecapText(node.props.children, out);
+  return out;
+}
+function collectRecapRows(node, out = []) {
+  if (node === null || node === undefined || typeof node === "string") return out;
+  if (Array.isArray(node)) { node.forEach((child) => collectRecapRows(child, out)); return out; }
+  if (node.type === "li") out.push(collectRecapText(node).join(" ").replace(/\s+/g, " ").trim());
+  collectRecapRows(node.props.children, out);
+  return out;
+}
+function renderRecap(state) {
+  const tree = expandRecap(loadFixtureRecap()({ state }));
+  return {
+    rows: collectRecapRows(tree),
+    text: collectRecapText(tree).join(" ").replace(/\s+/g, " ").trim(),
+  };
+}
+function assertRecapUnavailable(state) {
+  assert.equal(runSummary(state), null);
+  assert.deepEqual(renderRecap(state), { rows: [], text: "" });
+}
+function assertTerminalRecap(attempt, expected) {
+  assert.equal(attempt.state.phase, "complete");
+  const summary = runSummary(attempt.state);
+  assert.notEqual(summary, null);
+  assert.equal(summary.outcome, expected.outcome);
+  assert.equal(summary.altitude, expected.altitude);
+  assert.equal(attempt.state.altitude, expected.altitude);
+  assert.deepEqual(summary.rows.map((row) => [row.stage, row.label, row.status, row.score, row.timedOut, row.ropeSeconds]),
+    expected.rows);
+  for (const row of summary.rows) {
+    if (row.status === "passed" || row.status === "failed") {
+      assert.notEqual(row.result, null);
+      assert.equal(row.result.stage, row.stage);
+      assert.equal(row.result.passed, row.status === "passed");
+      assert.equal(row.result.score, row.score);
+      assert.equal(row.result.timedOut, row.timedOut);
+    } else {
+      assert.equal(row.result, null);
+      assert.equal(row.score, null);
+      assert.equal(row.timedOut, false);
+      assert.equal(row.ropeSeconds, 0);
+    }
+  }
+  const rendered = renderRecap(attempt.state);
+  assert.equal(rendered.rows.length, 3);
+  assert.ok(rendered.rows[0].startsWith("Base Camp "), rendered.rows[0]);
+  assert.ok(rendered.rows[1].startsWith("Ridge "), rendered.rows[1]);
+  assert.ok(rendered.rows[2].startsWith("Summit "), rendered.rows[2]);
+
+  // Reloading the completed journal reproduces the identical recap.
+  const restored = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+  assert.notEqual(restored, undefined);
+  assert.deepEqual(restored.state, attempt.state);
+  assert.deepEqual(runSummary(restored.state), summary);
+  assert.deepEqual(renderRecap(restored.state), rendered);
+  return summary;
+}
+function startFixtureBase(attempt, baseId) {
+  attempt.send({ type: "start", mode: "standard" });
+  attempt.send({ type: "choose", challenge: baseId });
+  attempt.send({ type: "tick" }, 3000);
+  assert.equal(attempt.state.phase, "active");
+  assert.equal(attempt.state.stage, "impossible");
+  assert.equal(attempt.state.challenge, baseId);
+}
+function correctFixtureOption(challengeId) {
+  return mountain.stages.impossible.find((q) => q.id === challengeId)
+    .options.find((option) => option.classification === "correct").id;
+}
+function passFixtureBase(attempt, baseId) {
+  startFixtureBase(attempt, baseId);
+  draft(attempt, { kind: "impossible", option: correctFixtureOption(baseId) });
+  assertRecapUnavailable(attempt.state);
+  lock(attempt);
+  assert.equal(attempt.state.result.passed, true);
+  attempt.send({ type: "continue" });
+  assert.equal(attempt.state.phase, "visual");
+  assertRecapUnavailable(attempt.state);
+  finishVisual(attempt);
+  assert.equal(attempt.state.phase, "category");
+  assert.equal(attempt.state.stage, "recall");
+}
+function passFixtureRidge(attempt, ridgeId) {
+  attempt.send({ type: "choose", challenge: ridgeId });
+  attempt.send({ type: "tick" }, 3000);
+  assert.equal(attempt.state.phase, "active");
+  assert.equal(attempt.state.stage, "recall");
+  assert.equal(attempt.state.challenge, ridgeId);
+  const question = mountain.stages.recall.find((item) => item.id === ridgeId);
+  draft(attempt, { kind: "recall", guesses: question.answers.slice(0, 5).map((a) => a.text) });
+  assertRecapUnavailable(attempt.state);
+  lock(attempt);
+  assert.equal(attempt.state.result.passed, true);
+  assert.equal(attempt.state.result.ropeSeconds, 10);
+  attempt.send({ type: "continue" });
+  assert.equal(attempt.state.phase, "visual");
+  assertRecapUnavailable(attempt.state);
+  finishVisual(attempt);
+  assert.equal(attempt.state.phase, "summitIntro");
+}
+function finishFixtureSummit(attempt, statements, { timeout = false } = {}) {
+  assert.equal(attempt.state.phase, "summitIntro");
+  attempt.send({ type: "beginSummit" });
+  attempt.send({ type: "tick" }, 3000);
+  assert.equal(attempt.state.phase, "active");
+  assert.equal(attempt.state.stage, "finalFive");
+  assert.equal(attempt.state.deadline - attempt.time, 55_000);
+  if (statements.length) draft(attempt, { kind: "finalFive", statements });
+  assertRecapUnavailable(attempt.state);
+  if (timeout) attempt.send({ type: "tick" }, 55_000); else lock(attempt);
+  assert.equal(attempt.state.phase, "resolved");
+  // Delayed Summit reveal boundary: no recap until Continue and the reveal finish.
+  assertRecapUnavailable(attempt.state);
+  const passed = attempt.state.result.passed;
+  attempt.send({ type: "continue" });
+  if (passed) {
+    assert.equal(attempt.state.phase, "visual");
+    assert.equal(attempt.state.request.kind, "reveal");
+    assertRecapUnavailable(attempt.state);
+    finishVisual(attempt);
+  }
+  assert.equal(attempt.state.phase, "complete");
+}
+
+test("terminal recap covers all four fixture Base Camp and Ridge combinations through Summit success", () => {
+  // The recap is wired only into the fixture completion branch.
+  const game = fs.readFileSync(require.resolve("../components/daily-game.tsx"), "utf8");
+  const completeBranch = game.indexOf('else if (state.phase === "complete") panel');
+  assert.notEqual(completeBranch, -1);
+  assert.ok(game.indexOf("{fixture && <FixtureRecap state={state} />}", completeBranch) > completeBranch);
+
+  for (const baseId of ["trail", "weather"]) {
+    for (const ridgeId of ["permits", "waypoints"]) {
+      const attempt = run();
+      passFixtureBase(attempt, baseId);
+      passFixtureRidge(attempt, ridgeId);
+      finishFixtureSummit(attempt, ["A", "B", "C", "D", "E"]);
+      const summary = assertTerminalRecap(attempt, {
+        outcome: "succeeded", altitude: 3800,
+        rows: [
+          ["impossible", "Base Camp", "passed", 1, false, 0],
+          ["recall", "Ridge", "passed", 5, false, 10],
+          ["finalFive", "Summit", "passed", 5, false, 0],
+        ],
+      });
+      const rendered = renderRecap(attempt.state);
+      assert.ok(rendered.rows[0].includes("Stage cleared.") && rendered.rows[0].includes("Score 1."), rendered.rows[0]);
+      assert.ok(rendered.rows[1].includes("Score 5.") && rendered.rows[1].includes("10 s of Rope banked."), rendered.rows[1]);
+      assert.ok(rendered.rows[2].includes("Score 5.") && !rendered.rows[2].includes("Rope"), rendered.rows[2]);
+      assert.ok(rendered.text.indexOf("Base Camp") < rendered.text.indexOf("Ridge") &&
+        rendered.text.indexOf("Ridge") < rendered.text.indexOf("Summit"), rendered.text);
+
+      // Repeated completion actions cannot change the terminal recap.
+      const before = attempt.state;
+      assert.deepEqual(attempt.send({ type: "continue" }), []);
+      assert.deepEqual(attempt.send({ type: "tick" }, 1000), []);
+      assert.deepEqual(attempt.send({ type: "visualDone", id: "repeated-completion" }), []);
+      assert.deepEqual(attempt.send({ type: "lock", challenge: "summit" }), []);
+      assert.equal(attempt.state, before);
+      assert.deepEqual(runSummary(attempt.state), summary);
+    }
+  }
+});
+
+test("terminal recap labels early failures and recorded timeouts without inventing later stages", () => {
+  // Impossible Base Camp answer: Ridge and Summit were never reached.
+  const baseFail = run();
+  startFixtureBase(baseFail, "trail");
+  draft(baseFail, { kind: "impossible", option: "up" });
+  lock(baseFail);
+  assert.equal(baseFail.state.result.passed, false);
+  assert.deepEqual(baseFail.send({ type: "continue" }), ["runFailed"]);
+  assertTerminalRecap(baseFail, {
+    outcome: "failed", altitude: 0,
+    rows: [
+      ["impossible", "Base Camp", "failed", 0, false, 0],
+      ["recall", "Ridge", "notReached", null, false, 0],
+      ["finalFive", "Summit", "notReached", null, false, 0],
+    ],
+  });
+  let rendered = renderRecap(baseFail.state);
+  assert.ok(rendered.rows[0].includes("This stage ended the climb."));
+  assert.ok(rendered.rows[1].includes("Not reached.") && rendered.rows[2].includes("Not reached."));
+  assert.ok(!rendered.text.includes("Unresolved") && !rendered.text.includes("Rope"));
+
+  // Base Camp timeout is a recorded, timed-out failure.
+  const baseTimeout = run();
+  startFixtureBase(baseTimeout, "weather");
+  draft(baseTimeout, { kind: "impossible", option: correctFixtureOption("weather") });
+  assert.deepEqual(lock(baseTimeout, 120_000), ["stageResolved"]);
+  assert.equal(baseTimeout.state.result.timedOut, true);
+  assert.equal(baseTimeout.state.result.passed, false);
+  assert.deepEqual(baseTimeout.send({ type: "continue" }), ["runFailed"]);
+  assertTerminalRecap(baseTimeout, {
+    outcome: "failed", altitude: 0,
+    rows: [
+      ["impossible", "Base Camp", "failed", 0, true, 0],
+      ["recall", "Ridge", "notReached", null, false, 0],
+      ["finalFive", "Summit", "notReached", null, false, 0],
+    ],
+  });
+  rendered = renderRecap(baseTimeout.state);
+  assert.ok(rendered.rows[0].includes("Time expired."), rendered.rows[0]);
+
+  // Ridge failure after a recorded Base Camp pass.
+  const ridgeFail = run();
+  passFixtureBase(ridgeFail, "trail");
+  ridgeFail.send({ type: "choose", challenge: "permits" });
+  ridgeFail.send({ type: "tick" }, 3000);
+  draft(ridgeFail, { kind: "recall", guesses: ["Granite", "Boulder"] });
+  lock(ridgeFail);
+  assert.equal(ridgeFail.state.result.passed, false);
+  assert.equal(ridgeFail.state.result.score, 0);
+  assert.deepEqual(ridgeFail.send({ type: "continue" }), ["runFailed"]);
+  assertTerminalRecap(ridgeFail, {
+    outcome: "failed", altitude: 800,
+    rows: [
+      ["impossible", "Base Camp", "passed", 1, false, 0],
+      ["recall", "Ridge", "failed", 0, false, 0],
+      ["finalFive", "Summit", "notReached", null, false, 0],
+    ],
+  });
+
+  // Summit failure after two recorded passes keeps earned altitude.
+  const summitFail = run();
+  passFixtureBase(summitFail, "weather");
+  passFixtureRidge(summitFail, "waypoints");
+  finishFixtureSummit(summitFail, ["E", "B", "F"]);
+  assertTerminalRecap(summitFail, {
+    outcome: "failed", altitude: 3800,
+    rows: [
+      ["impossible", "Base Camp", "passed", 1, false, 0],
+      ["recall", "Ridge", "passed", 5, false, 10],
+      ["finalFive", "Summit", "failed", 1, false, 0],
+    ],
+  });
+  rendered = renderRecap(summitFail.state);
+  assert.ok(rendered.rows[2].includes("Score 1.") && !rendered.rows[2].includes("Rope"), rendered.rows[2]);
+
+  // A recorded Summit timeout can still succeed and is shown as timed out.
+  const summitTimeout = run();
+  passFixtureBase(summitTimeout, "trail");
+  passFixtureRidge(summitTimeout, "permits");
+  finishFixtureSummit(summitTimeout, ["A", "B", "C", "D", "E"], { timeout: true });
+  assertTerminalRecap(summitTimeout, {
+    outcome: "succeeded", altitude: 3800,
+    rows: [
+      ["impossible", "Base Camp", "passed", 1, false, 0],
+      ["recall", "Ridge", "passed", 5, false, 10],
+      ["finalFive", "Summit", "passed", 5, true, 0],
+    ],
+  });
+  rendered = renderRecap(summitTimeout.state);
+  assert.ok(rendered.rows[2].includes("Time expired."), rendered.rows[2]);
+});
+
+test("overall expiry retains earned altitude and leaves untouched stages unresolved, never fabricated", () => {
+  const unresolvedRows = [
+    ["impossible", "Base Camp", "unresolved", null, false, 0],
+    ["recall", "Ridge", "unresolved", null, false, 0],
+    ["finalFive", "Summit", "unresolved", null, false, 0],
+  ];
+
+  // Expiry before any stage is attempted: nothing is invented.
+  const early = run();
+  early.send({ type: "start", mode: "standard" });
+  assertRecapUnavailable(early.state);
+  early.send({ type: "tick" }, 30 * 60_000);
+  assert.equal(early.state.phase, "complete");
+  assert.equal(early.state.outcome, "abandoned");
+  assert.deepEqual(early.state.results, []);
+  assertTerminalRecap(early, { outcome: "abandoned", altitude: 0, rows: unresolvedRows });
+  let rendered = renderRecap(early.state);
+  assert.ok(rendered.rows.every((row) => row.includes("Unresolved.")), rendered.text);
+  assert.ok(!rendered.text.includes("Not reached") && !rendered.text.includes("Score") &&
+    !rendered.text.includes("ended the climb"), rendered.text);
+
+  // Expiry during the Base Camp traversal visual: the recorded pass stands,
+  // and the recap appears only once the run is terminally abandoned.
+  const visual = run();
+  startFixtureBase(visual, "trail");
+  draft(visual, { kind: "impossible", option: "east" });
+  lock(visual);
+  visual.send({ type: "continue" });
+  assert.equal(visual.state.phase, "visual");
+  assertRecapUnavailable(visual.state);
+  visual.send({ type: "tick" }, visual.state.expiresAt - visual.time);
+  assert.equal(visual.state.phase, "complete");
+  assert.equal(visual.state.outcome, "abandoned");
+  assertTerminalRecap(visual, {
+    outcome: "abandoned", altitude: 800,
+    rows: [
+      ["impossible", "Base Camp", "passed", 1, false, 0],
+      ["recall", "Ridge", "unresolved", null, false, 0],
+      ["finalFive", "Summit", "unresolved", null, false, 0],
+    ],
+  });
+
+  // The Ridge deadline reconciles first as its recorded timeout, then the
+  // overall expiry abandons the run before Summit is attempted.
+  const ridgeExpiry = run();
+  passFixtureBase(ridgeExpiry, "weather");
+  ridgeExpiry.send({ type: "choose", challenge: "permits" });
+  ridgeExpiry.send({ type: "tick" }, 3000);
+  const permits = mountain.stages.recall.find((item) => item.id === "permits");
+  draft(ridgeExpiry, { kind: "recall", guesses: permits.answers.slice(0, 5).map((a) => a.text) });
+  assertRecapUnavailable(ridgeExpiry.state);
+  ridgeExpiry.send({ type: "tick" }, ridgeExpiry.state.expiresAt - ridgeExpiry.time);
+  assert.equal(ridgeExpiry.state.phase, "complete");
+  assert.equal(ridgeExpiry.state.outcome, "abandoned");
+  assert.equal(ridgeExpiry.state.results.length, 2);
+  assert.equal(ridgeExpiry.state.results[1].timedOut, true);
+  assert.equal(ridgeExpiry.state.results[1].ropeSeconds, 0);
+  const summary = assertTerminalRecap(ridgeExpiry, {
+    outcome: "abandoned", altitude: 3800,
+    rows: [
+      ["impossible", "Base Camp", "passed", 1, false, 0],
+      ["recall", "Ridge", "passed", 5, true, 0],
+      ["finalFive", "Summit", "unresolved", null, false, 0],
+    ],
+  });
+  rendered = renderRecap(ridgeExpiry.state);
+  assert.ok(rendered.rows[1].includes("Time expired.") && !rendered.rows[1].includes("Rope"), rendered.rows[1]);
+  assert.ok(rendered.rows[2].includes("Unresolved.") && !rendered.rows[2].includes("Not reached"), rendered.rows[2]);
+
+  const before = ridgeExpiry.state;
+  assert.deepEqual(ridgeExpiry.send({ type: "continue" }), []);
+  assert.deepEqual(ridgeExpiry.send({ type: "tick" }, 1000), []);
+  assert.equal(ridgeExpiry.state, before);
+  assert.deepEqual(runSummary(ridgeExpiry.state), summary);
 });

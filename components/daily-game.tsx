@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from "
 import { challenges, normaliseAnswer, type Challenge, type DailyMountain } from "../game/daily";
 import { fixtureRules, fixtureValidator } from "../game/fixture";
 import { createRunEngine, type Mode, type RunAction, type RunEngine, type StageResult, type Submission } from "../game/run";
+import { runSummary, type CompleteRunState, type RunSummaryRow } from "../game/run-summary";
 import { advanceSummitReveal, summitRevealView } from "../game/summit-reveal";
 import { Timer } from "./stage-timer";
 import { DailyMountainScene } from "./daily-mountain-scene";
@@ -130,6 +131,34 @@ export function SummitResult({ result, question, onContinue }: {
   </>;
 }
 
+function recapDetail(row: RunSummaryRow) {
+  const outcome = row.status === "passed" ? "Stage cleared"
+    : row.status === "failed" ? "This stage ended the climb"
+    : row.status === "notReached" ? "Not reached" : "Unresolved";
+  return [
+    outcome,
+    row.timedOut && "Time expired",
+    row.score !== null && `Score ${row.score}`,
+    row.stage === "recall" && row.ropeSeconds > 0 && `${row.ropeSeconds} s of Rope banked`,
+  ].filter((part): part is string => Boolean(part)).join(". ") + ".";
+}
+
+// Terminal fixture recap only: runSummary returns null for any non-complete
+// state, so this renders nothing during active play, the delayed Summit
+// reveal or an unfinished traversal/cinematic transition.
+export function FixtureRecap({ state }: { state: CompleteRunState }) {
+  const summary = runSummary(state);
+  if (!summary) return null;
+  return <>
+    <h2>Run recap</h2>
+    <ol className="daily-result">
+      {summary.rows.map((row) => <li key={row.stage}>
+        <strong>{row.label}</strong> {recapDetail(row)}
+      </li>)}
+    </ol>
+  </>;
+}
+
 export function DailyFixtureGame({ mountain }: { mountain: DailyMountain }) {
   const engine = useMemo(() => createRunEngine(mountain, fixtureRules, fixtureValidator), [mountain]);
   return <DailyGame engine={engine} />;
@@ -192,6 +221,7 @@ export function DailyGame({ engine }: { engine: RunEngine }) {
   else if (state.phase === "complete") panel = <ScenePanel stage={state.results.at(-1)?.stage ?? "impossible"}
     title={succeeded ? "Summit reached" : state.outcome === "abandoned" ? "Attempt expired" : "Climb complete"} focus>
     <p>Earned altitude {metres(state.altitude)} · fictional metres</p>
+    {fixture && <FixtureRecap state={state} />}
   </ScenePanel>;
 
   return <DailyShell daily={mountain} fixture={fixture} scene={<DailyMountainScene daily={mountain} altitude={altitude} request={request}
