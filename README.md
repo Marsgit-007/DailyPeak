@@ -1,4 +1,4 @@
-# DailyPeak Atmosphere Lab
+# DailyPeak
 
 Atmosphere Lab is a standalone landscape, lighting and weather editor for DailyPeak’s Living Mountain. Task 003D adds a persistent seeded main mountain to the surrounding ranges. Base Camp, Ridge, Summit and Full Mountain frame the same terrain.
 
@@ -11,7 +11,9 @@ npm ci
 npm run dev
 ```
 
-Open [localhost:3000](http://localhost:3000). Run `npm run typecheck` for the TypeScript check, or `npm run build` followed by `npm start` for a production preview. The app uses the [Next.js App Router](https://nextjs.org/docs/app/getting-started/installation) and ships with system fonts.
+Open [Base Camp](http://localhost:3000/) to play the daily Impossible challenge. For repeatable review, use the [Impossible fixture](http://localhost:3000/dev/gameplay?mode=impossible), which keeps separate saved attempts by date. The [three-stage fixture](http://localhost:3000/dev/gameplay) and [Atmosphere Lab](http://localhost:3000/lab) remain available under `npm run dev`.
+
+Run `npm test` for gameplay regressions, `npm run typecheck` for the TypeScript check, or `npm run build` followed by `npm start` for a production preview.
 
 ## Using the lab
 
@@ -27,6 +29,7 @@ Open [localhost:3000](http://localhost:3000). Run `npm run typecheck` for the Ty
 - Set the number of mountain layers from two to nine and adjust ridge height and ruggedness. Enter a seed to reproduce the terrain, or use **Regenerate** for a new seed with the current settings. An empty seed uses the default terrain.
 - With **Parallax preview** enabled, move the pointer or drag directly on the landscape on touch screens. Each ridge moves according to its depth. Under reduced motion, playback starts paused, weather presets settle immediately, and the scene uses still clouds, fog and precipitation. Parallax, twinkle, wind sway and wildlife animation are disabled. Scrubbing and starting timeline playback remain available as explicit actions.
 - Use **Hide controls**, or press **V**, for an artwork preview. Press **V** or **Escape** to restore the controls. On touch screens the restore button stays visible. **Reset** restores the initial preset, seed and settings.
+- Open **Cinematic Reveal** and choose **Play complete cinematic** to preview the traversal-to-mountain handoff, Snowball’s arrival and the final pullback. Choose an environmental mood or mountain variant, inspect a phase, or use **Clean preview** to watch with the inspector hidden. The destination slider applies to the next play or phase inspection.
 - Open **Cinematic Camera** to preview a climb between Base Camp, Ridge and Summit or play the complete ascent. The ascent timeline, zoom, speed, duration, easing and cloud traversal are independent of lighting playback. **Show camera path** displays the scenic camera route and target. **Reduced-motion preview** uses stable cuts for stage changes. The separate **Main Mountain** inspector retains Full Mountain for development review.
 - Open **Summit Reveal** to rise from the Summit gameplay view and pull back to the final composition. **Preview complete ascent and reveal** links all four viewpoints. Cloud traversal follows the current atmosphere. The development presets explicitly set lighting and weather for comparison. Toggle the flag, completed route and results safe area independently, or use **Skip to final composition**.
 
@@ -47,6 +50,9 @@ Open [localhost:3000](http://localhost:3000). Run `npm run typecheck` for the Ty
 
 ## Creative review
 
+- [Task 003G close camera and kinetic ascent preview](design/review/iteration-3g/README.md)
+
+Open **Kinetic Ascent** to compare world scale and camera magnification independently. The lab starts at the tent with a 10× world and 2× gameplay camera. **Perfect ascent** simulates ten correct answers and settles at Summit. **Complete close ascent and reveal** runs the full cinematic separately. The altitude scale uses fictional metres.
 - [Task 003F.1 terrain grounding, clear-weather comparisons and recordings](design/review/iteration-3f-1/README.md)
 - [Task 003F Above the Clouds recordings, contact sheets and performance](design/review/iteration-3f/README.md)
 - [Task 003E continuous ascent, recordings, verification and performance](design/review/iteration-3e/README.md)

@@ -1,0 +1,46 @@
+[
+  {
+    "device": "desktop",
+    "sequence": "single",
+    "durationMs": 864.1,
+    "callbackHz": 55.5,
+    "cameraHz": 55.5,
+    "atmosphereHz": 59,
+    "p95Ms": 16.8,
+    "maxWorldVelocity": 59.1,
+    "peakCloud": 0
+  },
+  {
+    "device": "desktop",
+    "sequence": "perfect",
+    "durationMs": 3377.3,
+    "callbackHz": 58.3,
+    "cameraHz": 58.6,
+    "atmosphereHz": 60,
+    "p95Ms": 16.8,
+    "maxWorldVelocity": 159.8,
+    "peakCloud": 0.6
+  },
+  {
+    "device": "portrait",
+    "sequence": "single",
+    "durationMs": 851.4,
+    "callbackHz": 59.9,
+    "cameraHz": 59.9,
+    "atmosphereHz": 30,
+    "p95Ms": 16.8,
+    "maxWorldVelocity": 59.1,
+    "peakCloud": 0
+  },
+  {
+    "device": "portrait",
+    "sequence": "perfect",
+    "durationMs": 3366.4,
+    "callbackHz": 60,
+    "cameraHz": 60.3,
+    "atmosphereHz": 30,
+    "p95Ms": 16.7,
+    "maxWorldVelocity": 159.8,
+    "peakCloud": 0.6
+  }
+]

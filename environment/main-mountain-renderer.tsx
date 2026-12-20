@@ -1,4 +1,4 @@
-import { memo, useId, useMemo } from "react";
+import { memo, useId, useMemo, type ReactNode } from "react";
 import { cameraTransform, project, type WorldCamera } from "./mountain-camera";
 import { drawPoint, elevationZones, type LocalObject, type MountainArchetype, type MountainGeometry } from "./main-mountain";
 import { clamp, cssColor, mix, tint, type LightingState, type RGB } from "./lighting";
@@ -94,7 +94,8 @@ const boulder = "M-.50 .02L-.38 -.29-.10 -.47.26 -.38.53 -.08.33 .04Z";
 
 function MountainObject({ object }: { object: LocalObject }) {
   const { kind, point, size, flip, band } = object;
-  return <g transform={`translate(${drawPoint(point)}) scale(${size * flip} ${size})`}>
+  return <g transform={`translate(${drawPoint(point)}) scale(${size * flip} ${size})`}
+    data-base-shelter={kind === "shelter" ? "" : undefined}>
     {kind === "shelter" ? <>
       <path d="M-.75 .04L.80 .04 1.04 .20-.83 .20Z" opacity=".17" fill="#24343F" />
       <path d="M-.65 0L-.21 -.71.52 -.64.91 0Z" fill="#AE8566" data-mountain-paint="canvas" />
@@ -215,6 +216,12 @@ const MountainArtwork = memo(function MountainArtwork({ world, objects, vegetati
     </g>}
     <path d={world.ledges} fill="#849488" data-mountain-paint="ledge" opacity=".46" />
     </>}
+    {world.strata.length > 0 && <g data-climb-detail="" opacity=".24">
+      <clipPath id={`${id}-strata`}><path d={world.outline} /></clipPath>
+      <g clipPath={gradient("strata")} fill="#64757A" data-mountain-paint="stone">
+        {world.strata.map((band, index) => <path key={index} d={band.path} data-climb-band={index} />)}
+      </g>
+    </g>}
     <LowerTerrain world={world} id={id} />
     <path d={world.trail} fill="none" stroke="#C5BEA6" strokeWidth={world.alpine ? .85 : 1.25}
       strokeOpacity={world.alpine ? .28 : .34} strokeLinecap={world.alpine ? "round" : undefined} strokeLinejoin="round" />
@@ -238,7 +245,7 @@ function SummitLandmarks({ world, flag, route }: { world: MountainGeometry; flag
       {elevationZones.map(({ id }) => <circle key={id} cx={world.anchors[id].x} cy={-world.anchors[id].elevation}
         r={2.7 * unit} fill="#eee3cd" stroke="#5b5a56" strokeWidth=".65" vectorEffect="non-scaling-stroke" />)}
     </g>}
-    <g transform={`translate(${drawPoint(world.anchors.summit)}) scale(${unit})`}>
+    <g transform={`translate(${drawPoint(world.anchors.summit)}) scale(${Math.min(unit, 2)})`}>
       <path data-reveal-highlight="" opacity="0" d="M-13 10Q-6 3 0 0L9 6Q3 5 0 3Z" fill="#f1dfba" />
       {flag && <g data-reveal-flag="" fill="none" opacity="0">
         <path d="M0 1V-23" stroke="#514a45" strokeWidth="1.6" strokeLinecap="round" />
@@ -252,9 +259,9 @@ function SummitLandmarks({ world, flag, route }: { world: MountainGeometry; flag
   </g>;
 }
 
-export function MainMountain({ world, camera, vegetation, snowVisible, ascent, flag, route }: {
+export function MainMountain({ world, camera, vegetation, snowVisible, ascent, flag, route, children }: {
   world: MountainGeometry; camera: WorldCamera; vegetation: boolean; snowVisible: boolean; ascent: boolean;
-  flag: boolean; route: boolean;
+  flag: boolean; route: boolean; children?: ReactNode;
 }) {
   const id = useId();
   const objects = useMemo(() => ascent ? world.objects : world.objects.filter((object) => {
@@ -266,6 +273,7 @@ export function MainMountain({ world, camera, vegetation, snowVisible, ascent, f
     <g transform={cameraTransform(camera)} data-mountain-camera="">
       <MountainArtwork world={world} id={id} vegetation={vegetation} objects={objects} snowVisible={snowVisible} />
       <SummitLandmarks world={world} flag={flag} route={route} />
+      {children}
     </g>
   );
   const isolated = camera.width >= 800 && camera.width / camera.height > 1.15;

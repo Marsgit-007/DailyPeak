@@ -1,4 +1,5 @@
 import { clamp, cssColor, mix, tint, type LightingState } from "./lighting";
+import { PaintCadence } from "./frame-timing";
 import { seededRandom, type Ridge } from "./terrain";
 import { intensityGain, smooth, type AmbientReport, type WeatherFrame, type WeatherOptions } from "./weather";
 import { bindParticleBuffer, type ParticleStroke } from "./particle-buffer";
@@ -156,6 +157,9 @@ export function bindAmbient(svg: SVGSVGElement, clouds: Cloud[], terrain: Ridge[
   };
   let lastLight: LightingState | undefined;
   let lastClimate: WeatherFrame["state"] | undefined;
+  let nextSway = -1;
+  let previousFrozen: boolean | undefined;
+  const driftCadence = new PaintCadence();
   let rainColor = "";
   let snowColor = "";
   let birdColor = "";
@@ -170,7 +174,7 @@ export function bindAmbient(svg: SVGSVGElement, clouds: Cloud[], terrain: Ridge[
   }
 
   return (frame: WeatherFrame, options: WeatherOptions, light: LightingState, reduced: boolean, moonJourney: boolean,
-    aboveClouds = 0): AmbientReport => {
+    aboveClouds = 0, traversalDetail?: number): AmbientReport => {
     const { state, elapsed, driftX, cloudDrift, windX, quality } = frame;
     const { effects } = options;
     const cloudMotion = reduced ? 0 : cloudDrift;
@@ -196,42 +200,49 @@ export function bindAmbient(svg: SVGSVGElement, clouds: Cloud[], terrain: Ridge[
       lastClimate = state;
     }
     const swayFrozen = reduced || !options.profiling.vegetation;
-    for (let band = 0; band < 3; band++) {
-      const sway = swayFrozen ? 0 : -windX * (1.8 + band * 1.42) * (0.77 + 0.23 * Math.sin(elapsed * (0.91 + band * 0.27) + band));
-      const value = `${sway.toFixed(2)}deg`;
-      for (const stand of treeStands) put(stand, `--weather-sway-${band}`, value);
-      if (foreground) {
-        const bend = swayFrozen ? 0 : -windX * (8.8 + band * 5.4) * (0.73 + 0.27 * Math.sin(elapsed * (1.7 + band * 0.36) + band));
-        put(foreground, `--near-sway-${band}`, `${bend.toFixed(2)}deg`);
-        put(foreground, `--grass-sway-${band}`, `${(bend * 1.65).toFixed(2)}deg`);
+    if (traversalDetail === undefined || frame.presentation >= nextSway || swayFrozen !== previousFrozen) {
+      nextSway = frame.presentation + .12;
+      previousFrozen = swayFrozen;
+      for (let band = 0; band < 3; band++) {
+        const sway = swayFrozen ? 0 : -windX * (1.8 + band * 1.42) * (0.77 + 0.23 * Math.sin(elapsed * (0.91 + band * 0.27) + band));
+        const value = traversalDetail === undefined ? sway.toFixed(2) : (sway * traversalDetail).toFixed(1);
+        for (const stand of treeStands) put(stand, `--weather-sway-${band}`, `${value}deg`);
+        if (foreground) {
+          const bend = swayFrozen ? 0 : -windX * (8.8 + band * 5.4) * (0.73 + 0.27 * Math.sin(elapsed * (1.7 + band * 0.36) + band));
+          put(foreground, `--near-sway-${band}`, `${bend.toFixed(2)}deg`);
+          put(foreground, `--grass-sway-${band}`, `${(bend * 1.65).toFixed(2)}deg`);
+        }
       }
     }
 
-    opacity(deck, effects.clouds ? eased((state.cover - 0.48) / 0.49) * state.cloudOpacity * (0.35 + state.storm * 0.20) : 0);
-    opacity(storm, effects.clouds ? state.storm * 0.73 : 0);
-    if (state.storm > 0.002 && effects.clouds) move(storm, `translate(${format(Math.sin(cloudMotion * 0.062) * 95)} 0)`);
-    clouds.forEach(({ x, y, width, height, depth, threshold, phase }, index) => {
-      const element = cloudElements[index];
-      const qualityWeight = index % 5 === 4 ? clamp((frame.density - 0.45) / 0.25) : 1;
-      const life = reduced ? 1 : 0.91 + 0.09 * Math.sin(elapsed * 0.118 + phase);
-      const density = effects.clouds ? eased((state.cover - threshold) * 2.45) * life * state.cloudOpacity * qualityWeight : 0;
-      opacity(element, density * (depth === 0 ? 0.82 : 0.97));
-      if (density < 0.002) return;
-      const travel = cloudMotion * (33 + depth * 38) + Math.sin(phase + cloudMotion * 0.16) * 23;
-      const px = wrap(x + travel + 490, 1980) - 490;
-      const py = y - portrait * (22 + depth * 22) + Math.sin(frame.driftY * 0.24) * state.cloudSpeed * 24;
-      move(element, transform(px, py, width * (1 + portrait * 0.22), height * mix(0.76, 1.43, state.cover)));
-    });
-    fogElements.forEach((element) => {
-      const index = Number(element.dataset.weatherFog);
-      const { top, depth } = terrain[index];
-      const strength = effects.fog ? state.fog * (0.82 - depth * 0.40) : 0;
-      opacity(element, strength);
-      if (strength < 0.002) return;
-      const x = 540 + Math.sin(index * 2.27 + driftX * (0.30 + depth * 0.36) + elapsed * 0.035) * (195 + depth * 120);
-      const y = top + mix(124, 29, state.fogHeight) + 18 * Math.sin(1.9 * index + frame.driftY * 0.15);
-      move(element, transform(x, y, 550 + depth * 160, mix(76, 157, state.fogHeight)));
-    });
+    // The camera moves the cloud planes every frame. Their much slower ambient drift can tick separately.
+    if (traversalDetail === undefined || viewport.width < 760 || driftCadence.due(frame.presentation, 20)) {
+      opacity(deck, effects.clouds ? eased((state.cover - 0.48) / 0.49) * state.cloudOpacity * (0.35 + state.storm * 0.20) : 0);
+      opacity(storm, effects.clouds ? state.storm * 0.73 : 0);
+      if (state.storm > 0.002 && effects.clouds) move(storm, `translate(${format(Math.sin(cloudMotion * 0.062) * 95)} 0)`);
+      clouds.forEach(({ x, y, width, height, depth, threshold, phase }, index) => {
+        const element = cloudElements[index];
+        const qualityWeight = index % 5 === 4 ? clamp((frame.density - 0.45) / 0.25) : 1;
+        const life = reduced ? 1 : 0.91 + 0.09 * Math.sin(elapsed * 0.118 + phase);
+        const density = effects.clouds ? eased((state.cover - threshold) * 2.45) * life * state.cloudOpacity * qualityWeight : 0;
+        opacity(element, density * (depth === 0 ? 0.82 : 0.97));
+        if (density < 0.002) return;
+        const travel = cloudMotion * (33 + depth * 38) + Math.sin(phase + cloudMotion * 0.16) * 23;
+        const px = wrap(x + travel + 490, 1980) - 490;
+        const py = y - portrait * (22 + depth * 22) + Math.sin(frame.driftY * 0.24) * state.cloudSpeed * 24;
+        move(element, transform(px, py, width * (1 + portrait * 0.22), height * mix(0.76, 1.43, state.cover)));
+      });
+      fogElements.forEach((element) => {
+        const index = Number(element.dataset.weatherFog);
+        const { top, depth } = terrain[index];
+        const strength = effects.fog ? state.fog * (0.82 - depth * 0.40) : 0;
+        opacity(element, strength);
+        if (strength < 0.002) return;
+        const x = 540 + Math.sin(index * 2.27 + driftX * (0.30 + depth * 0.36) + elapsed * 0.035) * (195 + depth * 120);
+        const y = top + mix(124, 29, state.fogHeight) + 18 * Math.sin(1.9 * index + frame.driftY * 0.15);
+        move(element, transform(x, y, 550 + depth * 160, mix(76, 157, state.fogHeight)));
+      });
+    }
     const counts: AmbientReport["counts"] = { rain: 0, snow: 0, leaves: 0, wildlife: 0 };
     const hasParticles = options.profiling.particles && ((effects.rain && state.rain > 0.003)
       || (effects.snow && state.snow > 0.003) || (effects.leaves && state.leaves > 0.003));
@@ -256,9 +267,10 @@ export function bindAmbient(svg: SVGSVGElement, clouds: Cloud[], terrain: Ridge[
       } else if (!buffer && element.getAttribute("d") !== path) element.setAttribute("d", path);
     });
     buffers.forEach((buffer, depth) => buffer!.count(totals[depth]));
-    const flight = (!reduced || frame.event?.kind === "wildlife") && effects.wildlife && options.intensity > 0
+    const flightDetail = frame.event?.kind === "wildlife" ? 1 : traversalDetail ?? 1;
+    const flight = flightDetail > .03 && (!reduced || frame.event?.kind === "wildlife") && effects.wildlife && options.intensity > 0
       ? wildlifePath(frame, traits, aspect, moonJourney, portrait) : { path: "", opacity: 0, count: 0, near: false };
-    const birdOpacity = flight.opacity * (frame.event?.kind === "wildlife"
+    const birdOpacity = flight.opacity * flightDetail * (frame.event?.kind === "wildlife"
       ? intensityGain(options.intensity) : mix(0.47, 1, light.ambient));
     birds.forEach((bird, index) => {
       const path = flight.near === (index === 1) ? flight.path : "";

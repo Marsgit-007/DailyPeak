@@ -17,6 +17,7 @@ export const alpineTreatments = {
 } as const;
 export type AlpineTreatment = keyof typeof alpineTreatments;
 export const defaultAlpineTreatment: AlpineTreatment = "monumental";
+export const defaultWorldScale = 10;
 
 export type MountainSpec = {
   archetype: MountainArchetype;
@@ -29,6 +30,7 @@ export type MountainSpec = {
   vegetation: number;
   snow: number;
   snowline: number;
+  worldScale?: number;
 };
 
 export type Point = { x: number; elevation: number };
@@ -149,8 +151,9 @@ function insetFromRim(footprint: readonly Point[], p: Point) {
 
 export function generateMountain(spec: MountainSpec) {
   const profile = profiles[spec.archetype];
-  const width = profile.width * spec.width / 100;
-  const height = profile.height * spec.height / 100;
+  const worldScale = Math.max(1, Math.min(15, spec.worldScale ?? defaultWorldScale));
+  const width = profile.width * spec.width / 100 * worldScale;
+  const height = profile.height * spec.height / 100 * worldScale;
   const random = seededRandom(`main/mountain/v1/${spec.archetype}/${spec.seed.trim() || defaultMountain.seed}`);
   const jitter = () => random() - .5;
   const rugged = spec.ruggedness / 100;
@@ -285,10 +288,44 @@ export function generateMountain(spec: MountainSpec) {
   const alpine = spec.archetype === "alpine" && treatment !== "original"
     ? refineAlpine(treatment, spec, width, height, original.anchors, line) : undefined;
   const ground = connectMountainGround(alpine?.rim ?? crest, base, width, height, spec.seed.trim() || defaultMountain.seed);
-  if (!alpine) return { ...original, alpine, ground };
+  const localFootprint = alpine?.footprint ?? footprint;
+  const localObjects = alpine?.objects ?? objects;
+  const shelter = localObjects.find((object) => object.kind === "shelter")!;
+  const detailRandom = seededRandom(`main/climb/v1/${spec.archetype}/${spec.seed}`);
+  if (worldScale > 1) {
+    // Keep campsite props in local units as the geological layout gets larger.
+    for (const [offset, drop, kind, size] of [
+      [-27, 4, "pine", 25], [34, 7, "pine", 29], [-16, 8, "rock", 6],
+      [21, 5, "rock", 8], [-10, 8, "grass", 6], [14, 6, "grass", 5], [27, 9, "grass", 7],
+    ] as const) {
+      if (kind !== "rock" && spec.vegetation === 0) continue;
+      localObjects.push({ kind, point: { x: shelter.point.x + offset, elevation: shelter.point.elevation - drop },
+        size: size * (.9 + detailRandom() * .2), flip: offset < 0 ? -1 : 1, band: 0 });
+    }
+  }
+  // A fixed budget of local strata follows the climb, regardless of world size.
+  const strata = worldScale > 1 ? route.slice(1, -1).map((anchor, index) => {
+    const next = route[index + 2];
+    const distance = next.elevation - anchor.elevation;
+    const center = (anchor.x + next.x) / 2;
+    const paths: string[] = [];
+    for (let i = 0; i < 8; i++) {
+      const x = center + (detailRandom() - .5) * width * .15;
+      const elevation = anchor.elevation + detailRandom() * distance;
+      const span = width * (.009 + detailRandom() * .042);
+      const rise = span * (.1 + detailRandom() * .35);
+      paths.push(path([{ x: x - span, elevation: elevation - rise },
+        { x, elevation }, { x: x + span, elevation: elevation + rise * .3 },
+        { x: x + span * .22, elevation: elevation - rise * .57 }]));
+    }
+    return { path: paths.join(" "), floor: Math.min(anchor.elevation, next.elevation) - width * .024,
+      ceiling: Math.max(anchor.elevation, next.elevation) + width * .024 };
+  }) : [];
+  const local = { worldScale, strata, shelter, alpine, ground,
+    objects: localObjects.filter(({ point }) => footprintContains(localFootprint, point)) };
+  if (!alpine) return { ...original, ...local };
   return {
-    ...original, alpine, ground, outline: alpine.outline, footprint: alpine.footprint, bounds: alpine.bounds,
-    objects: alpine.objects.filter(({ point }) => footprintContains(alpine.footprint, point)),
+    ...original, ...local, outline: alpine.outline, footprint: alpine.footprint, bounds: alpine.bounds,
     snowFloor: alpine.snowFloor,
   };
 }

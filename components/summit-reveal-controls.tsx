@@ -34,15 +34,15 @@ export function SummitRevealControls({ controller, options, mediaReduced, enable
     <div className="cinematic-actions" role="group" aria-label="Summit reveal playback">
       <button type="button" onClick={action(() => controller.previewReveal(false))}>Preview successful reveal</button>
       <button type="button" onClick={action(() => controller.previewReveal(true))}>Preview complete ascent and reveal</button>
-      <button type="button" onClick={action(() => controller.view(2))}>Restart reveal</button>
+      <button type="button" onClick={action(() => controller.view(2, controller.getFrame().close))}>Restart reveal</button>
       <button type="button" onClick={action(() => playing ? controller.pause() : controller.playReveal())}>
         {playing ? "Pause reveal" : "Play reveal"}
       </button>
-      <button type="button" onClick={action(() => controller.view(3))}>Skip to final composition</button>
+      <button type="button" onClick={action(() => controller.view(3, controller.getFrame().close))}>Skip to final composition</button>
     </div>
     <p className="cinematic-readout" aria-live="polite" data-reveal-phase-label="">{phase}</p>
     <CameraSlider id="reveal-timeline" label="Reveal timeline" min={0} max={100} value={percent}
-      description={`${percent}% · ${phase}`} change={(value) => action(() => controller.view(2 + value / 100))()} />
+      description={`${percent}% · ${phase}`} change={(value) => action(() => controller.view(2 + value / 100, controller.getFrame().close))()} />
     <CameraSelect id="reveal-preset" label="Environmental reveal presets" value="" change={(value) => {
       if (value) choosePreset(value as RevealPresetId);
     }}>
@@ -86,7 +86,7 @@ export function RevealPresentation({ controller, enabled, showResults }: {
   const display = useSyncExternalStore(controller.subscribe, getDisplay, () => "none");
   return <>
     {display === "skip" && <button className="reveal-skip" type="button" data-lab-ui=""
-      onClick={() => controller.view(3)}>Skip cinematic reveal</button>}
+      onClick={() => controller.view(3, controller.getFrame().close)}>Skip cinematic reveal</button>}
     {display === "finished" && showResults && <section className="reveal-results" aria-label="Development results placement" data-lab-ui="">
       <div className="reveal-results-heading">
         <h2>Summit reached</h2>

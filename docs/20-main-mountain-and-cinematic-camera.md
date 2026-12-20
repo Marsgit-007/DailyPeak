@@ -2,7 +2,15 @@
 
 Task 003D establishes the climbable mountain as one persistent scene object. The procedural ranges in Atmosphere Lab provide the surrounding country. Base Camp, Ridge and Summit frame elevations of the same hero mountain, and a separate full view previews the eventual completion reveal.
 
-## World contract
+## Vertical traversal prototype
+
+Task 003G.2 adds an optional **Vertical Traversal** mode in Atmosphere Lab. The continuous climb uses a rolling window of seeded cliff sections around a stable goat framing. Adjacent sections share rim samples. The nearby cliff, middle ridge and distant landscape scroll at different rates. Section paths are cached and reassigned to a fixed set of SVG slots. Movement shares the existing playback clock.
+
+The [seven altitude zones](04-living-mountain.md#3-one-continuous-mountain) use animated altitude in fictional metres, independently of trivia stages and earned altitude. The scene uses the existing atmospheric light, weather and near-camera fog. Reduced motion presents successive earned positions with a steady goat and restrained fog. Prototype reward values are editable and do not establish gameplay rules.
+
+The Lab’s **Cinematic Reveal** plays a simulated successful completion. A separate presentation-only traversal approaches the selected prototype altitude, then a lit foreground cloud masks the handoff to the complete mountain. Both renderers use the same environmental seed and keep one lighting clock, weather runtime and background. Snowball uses the approved rig on a fixed mountain ledge before the camera pulls back into the responsive wide composition. Playback, phase inspection, skipping and resetting leave the traversal’s earned altitude intact.
+
+## Existing mountain world contract
 
 - A mountain is generated from its archetype, seed and editor parameters in [main-mountain.ts](../environment/main-mountain.ts). The geometry carries a footprint, bounds, face paths, elevation bands, local objects, three named route anchors, intermediate points and scenic targets. Units are local world units with a horizontal axis and positive elevation. The SVG adapter negates elevation.
 - The generator uses authored terrain strata and seeded perturbations. Four connected buttresses share those strata. Sparse accent strata, snow, hiking ledges and vegetation use the same coordinates. Separate RNG streams keep object placement independent of face detail and snow.

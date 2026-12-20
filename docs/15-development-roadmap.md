@@ -39,3 +39,5 @@ Before integrating trivia, demonstrate a continuous scene with editable time, we
 ## V2 gameplay integration (normative)
 
 V2 next gate: preserve existing Atmosphere Lab and camera work; verify grounded mountain and cinematic finale, then build isolated three-stage vertical slice with sample verified content, neutral drafts, delayed reveal and scoring. Integrate event adapter only after unit tests. Test mobile keyboard and physical-device performance. Then Studio, beta, launch; no rewrite of renderer or completed sandbox work. Existing implementation status based on supplied reports, not repository inspection.
+
+Task 004 adds the Base Camp player route and a development-only three-stage fixture. The reusable run, timing, persistence and presentation boundaries are in place. Published content, final mode rules, full answer matching and scoring presentation are future milestones. See the [implementation notes](13-technical-architecture.md#task-004-implementation).

@@ -5,7 +5,8 @@ import type { CSSProperties } from "react";
 import type { LightingClock } from "./clock";
 import { bindAmbient, generateClouds, generateParticles, wildlifeTraits } from "./ambient-art";
 import { bindFogBanks, FogBankDefinitions, FogBanks, fogAmounts, makeFogBanks, type CameraAtmosphere } from "./camera-fog";
-import { ascentTarget, projectAscent, type AscentOptions, type CinematicCamera } from "./cinematic-camera";
+import { ascentTarget, projectAscent, projectKinetic, type AscentOptions, type CinematicCamera } from "./cinematic-camera";
+import type { KineticOptions } from "./kinetic-ascent";
 import { bindFogBuffer } from "./fog-buffer";
 import { PaintCadence } from "./frame-timing";
 import { Foreground } from "./foreground";
@@ -21,6 +22,12 @@ import { generateTerrain, seededRandom, worldSize, type Ridge } from "./terrain"
 import type { WeatherOptions, WeatherRuntime } from "./weather";
 import { weatherLighting } from "./weather-lighting";
 import { Clouds, Precipitation, ValleyFog, WeatherDefinitions } from "./weather-markup";
+import { VerticalScene } from "./vertical-scene";
+import type { GoatAnimation, GoatOptions } from "./goat-motion";
+import { MountainGoat } from "./mountain-goat";
+import { completionActorUnit, completionCamera, completionLedge, type CompletionCinematic, type CompletionOptions } from "./completion-cinematic";
+import { traversalBiome, type TraversalTerrain } from "./vertical-terrain";
+import { soften, traversalDetail, traversalFocus, traversalScale, unit, type TraversalOptions, type VerticalTraversal } from "./vertical-traversal";
 
 type LandscapeProps = {
   settings: Settings;
@@ -39,9 +46,18 @@ type LandscapeProps = {
   cinematic: CinematicCamera;
   ascent: AscentOptions;
   reveal: RevealOptions;
+  kinetic: KineticOptions;
   reviewCamera: boolean;
   guides: MountainGuides;
   preview: boolean;
+  traversal?: VerticalTraversal;
+  completion?: CompletionCinematic;
+  completionOptions: CompletionOptions;
+  completionSource: boolean;
+  traversalTerrain: TraversalTerrain;
+  traversalOptions: TraversalOptions;
+  goat: GoatOptions;
+  goatAnimation: GoatAnimation;
 };
 
 const wisps = [
@@ -51,6 +67,8 @@ const wisps = [
   { x: 520, y: 479, span: 290, height: 13, opacity: 0.37 },
   { x: 819, y: 409, span: 261, height: 8, opacity: 0.30 },
 ];
+const traversalCloudAltitudes = [2670, 3130, 3670, 4200, 5570];
+const arrivalRim = (altitude: number) => altitude * .42;
 
 function generateStars(seed: string) {
   const random = seededRandom(`${seed}/stars/v2`);
@@ -227,17 +245,21 @@ function darkSky(state: LightingState) {
 
 export const Landscape = memo(function Landscape({
   settings, palette, mode, journey, clock, reducedMotion, weather, weatherOptions, moonWildlife,
-  world: mainWorld, archetype, mountainVisible, camera, cinematic, ascent, reveal, reviewCamera, guides, preview,
+  world: mainWorld, archetype, mountainVisible, camera, cinematic, ascent, reveal, kinetic, reviewCamera, guides, preview,
+  traversal, traversalOptions, traversalTerrain, goat, goatAnimation, completion, completionOptions, completionSource,
 }: LandscapeProps) {
   const id = useId();
   const { seed, layers, height, ruggedness, parallax } = settings;
-  const { surface, viewport, aspect } = useCamera(parallax && !ascent.reduced);
+  const { surface, viewport, aspect } = useCamera(parallax && !ascent.reduced && !traversal);
   const fogSurface = useRef<HTMLCanvasElement>(null);
   const terrain = useMemo(() => generateTerrain({ seed, layers, height, ruggedness }, aspect),
     [seed, layers, height, ruggedness, aspect]);
   const mainCamera = useMemo(() => mountainCamera(mainWorld, camera, viewport), [mainWorld, camera, viewport]);
-  const usingAscent = mountainVisible && !reviewCamera;
-  const snowInView = usingAscent ? Number.isFinite(mainWorld.snowFloor)
+  const ledge = useMemo(() => completionLedge(mainWorld), [mainWorld]);
+  const close = useMemo(() => completionCamera(mainWorld, viewport, ledge, 0, completionOptions),
+    [mainWorld, viewport, ledge, completionOptions]);
+  const usingAscent = mountainVisible && !reviewCamera && !traversal;
+  const snowInView = usingAscent || completion ? Number.isFinite(mainWorld.snowFloor)
     : project(mainCamera, { x: 0, elevation: mainWorld.snowFloor }).y > -85;
   const cameraAtmosphere = useRef<CameraAtmosphere | undefined>(undefined);
   const ascentPath = useMemo(() => `M${Array.from({ length: 81 }, (_, i) => drawPoint(ascentTarget(mainWorld, i / 40))).join("L")}`,
@@ -246,7 +268,8 @@ export const Landscape = memo(function Landscape({
   const clouds = useMemo(() => generateClouds(seed), [seed]);
   const particles = useMemo(() => generateParticles(seed), [seed]);
   const wildlife = useMemo(() => wildlifeTraits(seed), [seed]);
-  const fogBanks = useMemo(() => makeFogBanks(seed), [seed]);
+  const softFog = Boolean(traversal);
+  const fogBanks = useMemo(() => makeFogBanks(seed, softFog), [seed, softFog]);
   const visibleStars = Math.round(stars.length * settings.stars / 100);
   const portrait = Math.min(1, Math.max(0, (1.15 - aspect) / 0.55));
   const lunar = moonShape(settings.moonPhase);
@@ -261,6 +284,7 @@ export const Landscape = memo(function Landscape({
 
   useLayoutEffect(() => {
     const svg = surface.current!;
+    if (completion) return;
     const worldGroups = svg.querySelectorAll<SVGGElement>("[data-mountain-camera], [data-mountain-guides], [data-ascent-path]");
     const mountains = svg.querySelectorAll("[data-ascent-snow]");
     const scenery = Array.from(svg.querySelectorAll<SVGGElement>("[data-elevation-layer]"), (node) => ({
@@ -268,6 +292,8 @@ export const Landscape = memo(function Landscape({
       cloudLayer: node.dataset.revealCloudLayer,
     }));
     const groundCover = svg.querySelector("[data-ground-cover]");
+    const detail = svg.querySelector("[data-climb-detail]");
+    const bands = svg.querySelectorAll("[data-climb-band]");
     const landmarks = svg.querySelector("[data-reveal-landmarks]");
     const flag = svg.querySelector("[data-reveal-flag]");
     const highlight = svg.querySelector("[data-reveal-highlight]");
@@ -283,10 +309,14 @@ export const Landscape = memo(function Landscape({
       cameraAtmosphere.current = undefined;
       delete svg.dataset.ascentPosition;
       delete svg.dataset.ascentElevation;
+      delete svg.dataset.kineticVelocity;
+      if (!traversal) delete svg.dataset.traversalAltitude;
       resetReveal();
       for (const group of worldGroups) group.setAttribute("transform", cameraTransform(mainCamera));
       for (const snow of mountains) snow.removeAttribute("display");
       groundCover?.removeAttribute("display");
+      detail?.setAttribute("opacity", ".24");
+      for (const band of bands) band.removeAttribute("display");
       for (const { node } of scenery) {
         node.removeAttribute("transform");
         node.removeAttribute("opacity");
@@ -306,7 +336,9 @@ export const Landscape = memo(function Landscape({
     const timing = revealPacing[reveal.pacing];
     let wasRevealing = true;
     return cinematic.subscribeFrame((frame) => {
-      const shot = projectAscent(mainWorld, frame, viewport, ascent.zoom, reveal);
+      const flight = frame.kinetic;
+      const shot = frame.close ? projectKinetic(mainWorld, frame, viewport, kinetic.magnification, reveal)
+        : projectAscent(mainWorld, frame, viewport, ascent.zoom, reveal);
       const transform = cameraTransform(shot);
       for (const group of worldGroups) group.setAttribute("transform", transform);
       const revealing = frame.position > 2;
@@ -316,8 +348,22 @@ export const Landscape = memo(function Landscape({
       const strength = ascent.parallax / 100;
       const drift = Math.max(-65, Math.min(65, (base.x - shot.target.x) / mainWorld.height * 124));
       const cloudCover = revealing ? weather.getFrame().state.cover : 0;
+      const rush = flight && !flight.reduced ? Math.min(1, Math.max(0, flight.velocity / (mainWorld.height * .14))) * kinetic.atmosphere / 100 : 0;
+      if (detail) {
+        const detailOpacity = .11 + .21 * phaseBlend(shot.scale * mainWorld.height / shot.height, 2, 12);
+        const opacity = detailOpacity.toFixed(3);
+        if (detail.getAttribute("opacity") !== opacity) detail.setAttribute("opacity", opacity);
+        for (let index = 0; index < bands.length; index++) {
+          const { floor, ceiling } = mainWorld.strata[index];
+          const visible = project(shot, { x: 0, elevation: ceiling }).y < 1040
+            && project(shot, { x: 0, elevation: floor }).y > -40;
+          const display = visible ? "inline" : "none";
+          if (bands[index].getAttribute("display") !== display) bands[index].setAttribute("display", display);
+        }
+      }
       for (const { node, depth, foreground, cloudLayer } of scenery) {
-        const cloudDrop = cloudLayer ? air * (85 + cloudCover * (cloudLayer === "back" ? 292 : 184)) : 0;
+        const cloudDrop = cloudLayer ? air * (85 + cloudCover * (cloudLayer === "back" ? 292 : 184))
+          + rush * (cloudLayer === "front" ? 78 : 17) : 0;
         const drop = climb * 278 * strength * depth + cloudDrop + (foreground ? Math.max(0, climb - .16) * 335 : 0);
         const offset = `translate(${(drift * strength * depth).toFixed(2)} ${drop.toFixed(2)})`;
         if (node.getAttribute("transform") !== offset) node.setAttribute("transform", offset);
@@ -332,6 +378,16 @@ export const Landscape = memo(function Landscape({
         elevation: climb, position: frame.position,
         clouds: revealing ? (reduced || reveal.reduced || !reveal.clouds ? "off" : "weather") : (reduced ? "off" : ascent.clouds),
       };
+      if (flight) {
+        svg.dataset.kineticVelocity = flight.velocity.toFixed(3);
+        const elevation = flight.elevation / mainWorld.height;
+        const lower = phaseBlend(.088 - Math.abs(elevation - .67), 0, .088) * .81;
+        const upper = phaseBlend(.103 - Math.abs(elevation - .862), 0, .103);
+        const bankElevation = (lower * .67 + upper * .862) / (lower + upper || 1);
+        const cloudY = project(shot, { x: 0, elevation: bankElevation * mainWorld.height }).y;
+        cameraAtmosphere.current.kinetic = { rush, curated: flight.curatedCloud,
+          bank: Math.max(lower, upper), y: Math.max(-320, Math.min(1320, cloudY)) };
+      } else if (svg.dataset.kineticVelocity !== undefined) delete svg.dataset.kineticVelocity;
       if (revealing) {
         if (landmarks?.getAttribute("display") === "none") landmarks.removeAttribute("display");
         const phase = revealPhase(progress, timing);
@@ -378,8 +434,123 @@ export const Landscape = memo(function Landscape({
         }
       }
     });
-  }, [surface, usingAscent, cinematic, ascent, reveal, mainWorld, mainCamera, viewport, reducedMotion, guides, preview, snowInView,
-    terrain, weather, weatherOptions.effects.foreground]);
+  }, [surface, usingAscent, cinematic, ascent, reveal, kinetic, mainWorld, mainCamera, viewport, reducedMotion, guides, preview, snowInView,
+    terrain, traversal, completion, weather, weatherOptions.effects.foreground]);
+
+  useLayoutEffect(() => {
+    if (!traversal) return;
+    const svg = surface.current!;
+    const sky = svg.querySelector("[data-traversal-sky]");
+    const layers = [...svg.querySelectorAll<SVGGElement>("[data-elevation-layer]")].map((node) => ({
+      node, depth: Number(node.dataset.elevationLayer), cloud: node.dataset.revealCloudLayer,
+    }));
+    const banks = [1004, 1120, 1240] as [number, number, number];
+    const flight = { crossing: 0, y: 0, sea: 0, banks };
+    const atmosphere: CameraAtmosphere = { elevation: 0, position: 0, clouds: "weather", traversal: flight };
+    const scale = traversalScale(traversalOptions.scroll);
+    let lastAltitude = NaN;
+    let lastVelocity = NaN;
+    return traversal.subscribe(({ altitude, velocity }) => {
+      if (completion?.getFrame().mountain) return;
+      if (altitude === lastAltitude && velocity === lastVelocity) return;
+      lastAltitude = altitude;
+      lastVelocity = velocity;
+      const far = 1 - Math.exp(-altitude / 5400);
+      const { cloud } = traversalBiome(altitude);
+      const speed = reducedMotion ? 0 : unit(Math.abs(velocity) / 1500);
+      let crossing = 0;
+      let center = altitude;
+      for (const height of traversalCloudAltitudes) {
+        const weight = soften(1 - Math.abs(altitude - height) / 230);
+        if (weight > crossing) { crossing = weight; center = height; }
+      }
+      flight.crossing = traversalOptions.cloud / 100 * crossing * cloud * (.50 + speed * .57);
+      flight.y = traversalFocus + (altitude - center) * scale;
+      flight.sea = soften((altitude - 4900) / 1100) * traversalOptions.cloud / 100;
+      const seaDrop = Math.min(260, Math.max(0, altitude - 6000) * .067);
+      banks[0] = 748 + seaDrop;
+      banks[1] = 854 + seaDrop * .63;
+      banks[2] = 955 + seaDrop * .48;
+      atmosphere.elevation = far;
+      cameraAtmosphere.current = atmosphere;
+      for (const { node, depth, cloud } of layers) {
+        const drop = far * 280 * depth * ascent.parallax / 100 + (cloud ? flight.sea * 170 * depth : 0);
+        const offset = `translate(0 ${drop.toFixed(1)})`;
+        if (node.getAttribute("transform") !== offset) node.setAttribute("transform", offset);
+      }
+      svg.dataset.traversalAltitude = altitude.toFixed(2);
+      const skyDepth = Math.round(soften((altitude - 6500) / 2600) * 25) / 100;
+      if (sky?.getAttribute("opacity") !== String(skyDepth)) sky?.setAttribute("opacity", String(skyDepth));
+    });
+  }, [ascent.parallax, reducedMotion, surface, traversal, traversalOptions.cloud, traversalOptions.scroll, completion]);
+
+  useLayoutEffect(() => {
+    if (!completion) return;
+    const svg = surface.current!;
+    const source = svg.querySelector<SVGGElement>("[data-completion-source]")!;
+    const destination = svg.querySelector<SVGGElement>("[data-completion-mountain]")!;
+    const mountain = destination.querySelector("[data-mountain-camera]")!;
+    const cloud = svg.querySelector<SVGGElement>("[data-completion-cloud]")!;
+    const sky = svg.querySelector("[data-traversal-sky]");
+    const vapour = cloud.querySelector("[data-completion-vapour]")!;
+    const layers = Array.from(svg.querySelectorAll<SVGGElement>("[data-elevation-layer]"), (node) => ({
+      node, depth: Number(node.dataset.elevationLayer), cloud: node.dataset.revealCloudLayer,
+    }));
+    const banks = [0, 0, 0] as [number, number, number];
+    const flight = { crossing: 0, y: 0, sea: 0, banks };
+    const atmosphere: CameraAtmosphere = { elevation: 0, position: 0, clouds: "weather", traversal: flight };
+    let previousShot = -1;
+    let wasMountain: boolean | undefined;
+    let previousCloudY = NaN;
+    let previousCover = NaN;
+    const unsubscribe = completion.subscribe((frame) => {
+      if (svg.dataset.completionPhase !== frame.phase) svg.dataset.completionPhase = frame.phase;
+      if (wasMountain !== frame.mountain) {
+        source.setAttribute("visibility", frame.mountain ? "hidden" : "visible");
+        destination.setAttribute("visibility", frame.mountain ? "visible" : "hidden");
+        svg.dataset.completionRenderer = frame.mountain ? "mountain" : "traversal";
+        wasMountain = frame.mountain;
+      }
+      if (previousCover !== frame.cover) {
+        if (Boolean(previousCover) !== Boolean(frame.cover) || Number.isNaN(previousCover))
+          cloud.setAttribute("display", frame.cover > 0 ? "inline" : "none");
+        cloud.setAttribute("opacity", frame.cover.toFixed(3));
+        previousCover = frame.cover;
+      }
+      if (frame.cover > 0 && previousCloudY !== frame.cloudY) {
+        cloud.setAttribute("transform", `translate(0 ${frame.cloudY.toFixed(2)})`);
+        vapour.setAttribute("transform", `translate(0 ${((frame.cloudY - 500) * .24).toFixed(2)})`);
+        previousCloudY = frame.cloudY;
+      }
+      if (!frame.mountain) { previousShot = -1; return; }
+      if (previousShot === frame.pullback) return;
+      previousShot = frame.pullback;
+      const shot = completionCamera(mainWorld, viewport, ledge, frame.pullback, completionOptions);
+      mountain.setAttribute("transform", cameraTransform(shot));
+      // At the cut, keep the shared backdrop at the traversal projection. The pullback then eases into a wider view.
+      const far = 1 - Math.exp(-frame.destination / 5400);
+      sky?.setAttribute("opacity", String(Math.round(soften((frame.destination - 6500) / 2600) * 25) / 100));
+      const availableSea = soften((frame.destination - 4900) / 1100) * traversalOptions.cloud / 100;
+      const drop = Math.min(260, Math.max(0, frame.destination - 6000) * .067);
+      flight.sea = mix(availableSea, Math.max(availableSea, .7) * (.48 + completionOptions.density * .005), frame.pullback);
+      banks[0] = mix(748 + drop, 706, frame.pullback);
+      banks[1] = mix(854 + drop * .63, 820, frame.pullback);
+      banks[2] = mix(955 + drop * .48, 949, frame.pullback);
+      atmosphere.elevation = far;
+      cameraAtmosphere.current = atmosphere;
+      for (const { node, depth, cloud: cloudLayer } of layers) {
+        const offset = far * 280 * depth * ascent.parallax / 100 * (1 - .32 * frame.pullback)
+          + (cloudLayer ? flight.sea * 170 * depth : 0);
+        node.setAttribute("transform", `translate(0 ${offset.toFixed(1)})`);
+      }
+    });
+    return () => {
+      unsubscribe();
+      source.removeAttribute("visibility");
+      delete svg.dataset.completionRenderer;
+      delete svg.dataset.completionPhase;
+    };
+  }, [completion, completionOptions, ledge, mainWorld, viewport, surface, traversalOptions.cloud, ascent.parallax]);
 
   useLayoutEffect(() => {
     const svg = surface.current!;
@@ -392,7 +563,9 @@ export const Landscape = memo(function Landscape({
     const paintLighting = bindLighting(svg);
     const paintMountain = bindMountainLight(svg, archetype);
     const pennant = svg.querySelector("[data-reveal-pennant]");
+    const completionCloud = svg.querySelector<SVGGElement>("[data-completion-cloud]");
     const cadence = new PaintCadence();
+    const nearCadence = new PaintCadence();
     const rasterPixels = viewport.width * viewport.height * (window.devicePixelRatio || 1) ** 2;
     const mediumRate = rasterPixels >= 2_250_000 || (navigator.hardwareConcurrency || 8) < 6 ? 30 : 60;
     let lastPaint = -1;
@@ -405,11 +578,30 @@ export const Landscape = memo(function Landscape({
     let state = baseline;
     let initialized = false;
     let lastAir = -1;
+    let lastEcology: ReturnType<WeatherRuntime["getFrame"]>["state"] | undefined;
+    let ecologySource: typeof lastEcology;
+    const paintFog = (frame: ReturnType<WeatherRuntime["getFrame"]>) => {
+      const fog = cameraFog(frame, weatherOptions, state, reducedMotion, cameraAtmosphere.current);
+      if (cameraAtmosphere.current?.kinetic) cinematic.reportKineticCloud(fog.crossing);
+      const cloud = fog.crossing.toFixed(3);
+      if (svg.dataset.ascentCloud !== cloud) svg.dataset.ascentCloud = cloud;
+      return fog;
+    };
     return weather.subscribe((frame) => {
       const explicit = frame.presentation <= previousPresentation;
       previousPresentation = frame.presentation;
-      const rateTarget = frame.quality === "high" ? 60 : frame.quality === "balanced" ? mediumRate : 30;
-      if (!cadence.due(frame.presentation, rateTarget, explicit)) return;
+      const travel = traversal?.getFrame();
+      const stagedWeather = Boolean(travel && viewport.width >= 760);
+      const ambientRate = frame.quality === "high" ? 60 : frame.quality === "balanced" ? mediumRate : 30;
+      const rateTarget = stagedWeather ? Math.min(ambientRate, 30) : ambientRate;
+      const fullPaint = cadence.due(frame.presentation, rateTarget, explicit);
+      const cameraCloud = travel && Math.abs(travel.velocity) > 400 && (cameraAtmosphere.current?.traversal?.crossing ?? 0) > .015;
+      // Keep camera-relative mist responsive without repainting unrelated weather at the camera rate.
+      const nearPaint = stagedWeather && nearCadence.due(frame.presentation, ambientRate, explicit);
+      if (!fullPaint) {
+        if (cameraCloud && nearPaint) paintFog(frame);
+        return;
+      }
       if (lastPaint >= 0 && frame.presentation > lastPaint) {
         const observed = 1 / (frame.presentation - lastPaint);
         paintFps = paintFps ? mix(paintFps, observed, 0.12) : observed;
@@ -421,7 +613,9 @@ export const Landscape = memo(function Landscape({
         baseline = evaluateLighting(clockFrame, journey, mode, palette, settings, reducedMotion);
       }
       const amounts = fogAmounts(frame, weatherOptions);
-      const air = Math.round((cameraAtmosphere.current?.reveal?.air ?? 0) * 28) / 28;
+      const completionFrame = completion?.getFrame();
+      const altitude = completionFrame?.mountain ? completionFrame.destination : travel?.altitude ?? 0;
+      const air = Math.round((cameraAtmosphere.current?.reveal?.air ?? soften((altitude - 5300) / 3300) * .57) * 28) / 28;
       if (baseline !== lastBaseline || frame.state !== lastWeather || air !== lastAir) {
         const climate = frame.state;
         const groundLight = weatherLighting(baseline, climate);
@@ -434,9 +628,18 @@ export const Landscape = memo(function Landscape({
         if (weatherOptions.profiling.lighting) {
           const paint = lightingPaint(state, palette, terrain, aspect, portrait);
           paintLighting(paint, initialized ? previous.current : undefined);
-          if (mountainVisible) {
+          if ((mountainVisible && !traversal) || completion) {
             const overlappingPrecipitation = frame.state.rain + frame.state.snow > 1;
             paintMountain(state, explicit || !overlappingPrecipitation);
+          }
+          if (travel) {
+            const night = `${Math.round((1 - state.ambient) * 61)}%`;
+            if (svg.style.getPropertyValue("--climb-night") !== night) svg.style.setProperty("--climb-night", night);
+          }
+          if (completionCloud) {
+            const lit = tint(tint(state.mist, state.sunColor, state.sun.glow * .25), state.moonColor, state.moon.glow * .33);
+            svg.style.setProperty("--pass-cloud", cssColor(tint(state.sky[1], lit, .62)));
+            svg.style.setProperty("--pass-cloud-light", cssColor(tint(lit, state.sky[2], .24)));
           }
           previous.current = paint;
           initialized = true;
@@ -457,10 +660,23 @@ export const Landscape = memo(function Landscape({
         const angle = `skewY(${sway.toFixed(2)})`;
         if (pennant.getAttribute("transform") !== angle) pennant.setAttribute("transform", angle);
       }
-      const report = ambient(frame, weatherOptions, state, reducedMotion, moonWildlife && weatherOptions.automatic, air);
-      const fog = cameraFog(frame, weatherOptions, state, reducedMotion, cameraAtmosphere.current);
-      const cloud = fog.crossing.toFixed(3);
-      if (svg.dataset.ascentCloud !== cloud) svg.dataset.ascentCloud = cloud;
+      let presentation = frame;
+      if (travel) {
+        const biome = traversalBiome(altitude);
+        const snow = soften((altitude - 3540) / 930) * (1 - soften((altitude - 6200) / 2000));
+        const leaves = soften(altitude / 300) * (1 - soften((altitude - 660) / 660));
+        const localSnow = Math.max(frame.state.snow, Math.round(snow * 38) / 100);
+        const localLeaves = Math.max(frame.state.leaves, Math.round(leaves * 38) / 100);
+        if (ecologySource !== frame.state || lastEcology?.snow !== localSnow || lastEcology?.leaves !== localLeaves) {
+          ecologySource = frame.state;
+          lastEcology = localSnow === frame.state.snow && localLeaves === frame.state.leaves ? frame.state
+            : { ...frame.state, snow: localSnow, leaves: localLeaves };
+        }
+        presentation = { ...frame, windX: frame.windX * (.83 + biome.wind * .55), state: lastEcology! };
+      }
+      const report = ambient(presentation, weatherOptions, state, reducedMotion, moonWildlife && weatherOptions.automatic, air,
+        travel ? traversalDetail(travel.velocity) : undefined);
+      const fog = paintFog(frame);
       if (state.haze > 0.025) report.active.push("distant haze");
       if (fog.active > 0 && amounts.foreground > 0.025) report.active.push("foreground fog");
       if (fog.occlusion > 0.025 || (fog.active > 0 && amounts.near > 0.025)) report.active.push("near-camera fog");
@@ -469,20 +685,36 @@ export const Landscape = memo(function Landscape({
     });
   }, [clock, journey, mode, palette, settings, reducedMotion, terrain, aspect, portrait, surface,
     weather, weatherOptions, clouds, particles, wildlife, moonWildlife, fogBanks, viewport, archetype, mainWorld, mountainVisible,
-    snowInView, reveal.flag, reveal.reduced]);
+    snowInView, reveal.flag, reveal.reduced, cinematic, traversal, completion]);
 
   return <>
     <svg ref={surface} className="landscape" aria-hidden="true" viewBox="0 0 1000 1000"
       preserveAspectRatio="none" style={initial.paint as CSSProperties} data-tone={initial.dark ? "dark" : "light"}
-      data-cinematic={usingAscent ? "true" : undefined}>
+      data-cinematic={usingAscent ? "true" : undefined} data-vertical-traversal={traversal ? "" : undefined}>
       <defs>
+        {completion && <>
+          <radialGradient id={`${id}-pass-core`}>
+            <stop offset=".49" stopColor="var(--pass-cloud, #8296a9)" />
+            <stop offset=".71" stopColor="var(--pass-cloud, #8296a9)" stopOpacity=".91" />
+            <stop offset="1" stopColor="var(--pass-cloud, #8296a9)" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={`${id}-pass-rim`}>
+            <stop stopColor="var(--pass-cloud-light, #acb6bf)" stopOpacity=".78" />
+            <stop offset=".54" stopColor="var(--pass-cloud-light, #acb6bf)" stopOpacity=".48" />
+            <stop offset="1" stopColor="var(--pass-cloud-light, #acb6bf)" stopOpacity="0" />
+          </radialGradient>
+        </>}
         <WeatherDefinitions id={id} />
-        <FogBankDefinitions id={id} />
+        <FogBankDefinitions id={id} soft={softFog} />
         <linearGradient id={`${id}-sky`} x2="0" y2="1">
           <stop stopColor="var(--sky-top)" data-paint-stop-color="--sky-top" />
           <stop offset="0.40" stopColor="var(--sky-middle)" data-paint-stop-color="--sky-middle" />
           <stop offset="0.64" stopColor="var(--sky-horizon)" data-paint-stop-color="--sky-horizon" />
         </linearGradient>
+        {traversal && <linearGradient id={`${id}-traversal-sky`} x2="0" y2="1">
+          <stop stopColor="#294d88" />
+          <stop offset=".78" stopColor="#6481a4" stopOpacity="0" />
+        </linearGradient>}
         <radialGradient id={`${id}-solar-glow`}>
           <stop stopColor="var(--sun-color)" stopOpacity="0.81" data-paint-stop-color="--sun-color" />
           <stop offset="0.32" stopColor="var(--sun-color)" stopOpacity="0.47" data-paint-stop-color="--sun-color" />
@@ -535,6 +767,7 @@ export const Landscape = memo(function Landscape({
         ))}
       </defs>
       <rect width="1000" height="1000" fill={`url(#${id}-sky)`} />
+      {traversal && <rect width="1000" height="1000" data-traversal-sky="" opacity="0" fill={`url(#${id}-traversal-sky)`} />}
       <g className="camera-layer" style={depthStyle(0.13)} pointerEvents="none">
         <g data-stars="" opacity="var(--stars)" data-paint-opacity="--stars" fill="#F4F0E6" mask={`url(#${id}-star-occlusion)`}>
           {[0, 1, 2].map((band) => <g key={band} opacity={`var(--star-band-${band})`} data-paint-opacity={`--star-band-${band}`}>
@@ -605,17 +838,36 @@ export const Landscape = memo(function Landscape({
           </g>
         </g>
       ))}
-      {mountainVisible && <>
-        <MainMountain world={mainWorld} camera={mainCamera} vegetation={weatherOptions.effects.vegetation}
-          snowVisible={snowInView} ascent={usingAscent} flag={reveal.flag} route={reveal.route} />
+      {traversal && <g data-completion-source="">{(!completion || completionSource) && <VerticalScene traversal={traversal} options={traversalOptions} terrain={traversalTerrain} aspect={aspect}
+        reduced={reducedMotion} vegetation={weatherOptions.effects.vegetation} wildlife={weatherOptions.effects.wildlife}
+        goat={goat} goatAnimation={goatAnimation} />}</g>}
+      {completion ? <g data-completion-mountain="" visibility="hidden">
+        <MainMountain world={mainWorld} camera={close} vegetation={weatherOptions.effects.vegetation}
+          snowVisible={snowInView} ascent flag={false} route={false}>
+          <g data-completion-ledge="" transform={`translate(${ledge.x} ${-ledge.elevation}) scale(${completionActorUnit(mainWorld)})`}>
+            <path d="M-230 425Q-152 296-113 221Q-78 147-64 103Q-46 31-21 4Q4-8 31-1L68 7
+              Q39 25 14 23Q-14 65-19 107Q-31 159-67 214Q-105 299-230 425Z"
+              fill="#879ba8" data-mountain-paint="snowBase" opacity=".55" />
+            <path d="M-119 231Q-76 146-64 103Q-49 40-26 11Q-7-7 21-2Q47-1 68 7
+              Q35 12 2 9Q-25 18-42 81Q-62 150-119 231Z"
+              fill="#d8e0e3" data-mountain-paint="snowTop" opacity=".78" />
+            <g transform={`translate(0 ${-traversalFocus})`}>
+              <MountainGoat traversal={completion.arrival} animation={goatAnimation} options={goat}
+                rim={arrivalRim} originX={0} worldScale={1} reduced={reducedMotion || completionOptions.reduced} />
+            </g>
+          </g>
+        </MainMountain>
+      </g> : !traversal && mountainVisible && <MainMountain world={mainWorld} camera={mainCamera}
+        vegetation={weatherOptions.effects.vegetation} snowVisible={snowInView} ascent={usingAscent} flag={reveal.flag} route={reveal.route} />}
+      {(mountainVisible || traversal) &&
         <g data-elevation-layer=".76" data-reveal-cloud-layer="front">
           <g className="camera-layer" style={depthStyle(0.76)} pointerEvents="none" data-mountain-front-clouds="">
             <Clouds id={id} clouds={clouds} portrait={portrait} plane="front" />
           </g>
         </g>
-      </>}
+      }
       <FogBanks id={id} banks={fogBanks} near={false} />
-      {weatherOptions.effects.foreground && !(reviewCamera && mountainVisible && camera.framing === "summit") &&
+      {!traversal && weatherOptions.effects.foreground && !(reviewCamera && mountainVisible && camera.framing === "summit") &&
         <g data-ascent-foreground="" data-elevation-layer="1.04">
           <g className="camera-layer" style={depthStyle(1.04)} data-paint-var={`--trees-${terrain.length - 1}`}>
             <g transform={overlook ? "translate(0 115)" : undefined}>
@@ -629,7 +881,15 @@ export const Landscape = memo(function Landscape({
       </g>
       <Precipitation depth={2} />
       <FogBanks id={id} banks={fogBanks} near />
-      {mountainVisible && !preview && <MountainOverlays world={mainWorld} camera={mainCamera} guides={guides} />}
+      {completion && <g data-completion-cloud="" display="none" pointerEvents="none">
+        <ellipse cx="500" cy="0" rx="1810" ry="1540" fill={`url(#${id}-pass-core)`} />
+        <g data-completion-vapour="" opacity={.39 + completionOptions.density * .006}>
+          <ellipse cx="80" cy="340" rx="1050" ry="450" fill={`url(#${id}-pass-rim)`} />
+          <ellipse cx="870" cy="520" rx="925" ry="375" fill={`url(#${id}-pass-rim)`} />
+          <ellipse cx="650" cy="-735" rx="1290" ry="480" fill={`url(#${id}-pass-rim)`} />
+        </g>
+      </g>}
+      {!traversal && mountainVisible && !preview && <MountainOverlays world={mainWorld} camera={mainCamera} guides={guides} />}
       {usingAscent && ascent.guides && !preview && <g className="camera-layer mountain-overlay" pointerEvents="none">
         <g data-ascent-path="" transform={cameraTransform(mainCamera)}>
           <path d={ascentPath} fill="none" stroke="#f5efe0" strokeWidth="2" strokeDasharray="4 5" vectorEffect="non-scaling-stroke" />

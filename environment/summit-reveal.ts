@@ -63,16 +63,16 @@ export function revealPhase(progress: number, timing: RevealTiming) {
 }
 
 export function projectReveal(world: MountainGeometry, summit: WorldCamera, progress: number,
-  options: RevealOptions): WorldCamera {
+  options: RevealOptions, close = false): WorldCamera {
   const { width, height } = summit;
   const timing = revealPacing[options.pacing];
   const portrait = limit((1.23 - width / height) / .72);
   const bounds = world.bounds;
   const span = bounds.right - bounds.left;
   const center = (bounds.left + bounds.right) / 2;
-  const pullback = phaseBlend(progress, timing.rise * .84, timing.pullback);
+  const pullback = phaseBlend(progress, close ? timing.recognition : timing.rise * .84, timing.pullback);
   const land = phaseBlend(progress, timing.cloud * .84, timing.pullback);
-  const rise = phaseBlend(progress, timing.recognition, timing.cloud * .92);
+  const rise = phaseBlend(progress, close ? timing.recognition + .045 : timing.recognition, timing.cloud * .92);
   const settle = phaseBlend(progress, timing.pullback - .035, 1);
   const finalScale = Math.min(width * (.80 + portrait * .115) / span, height * .74 / (bounds.top - bounds.bottom));
   const scale = summit.scale * (finalScale * options.zoom / (100 * summit.scale)) ** pullback;

@@ -1,8 +1,9 @@
 "use client";
 
 import { Eye, EyeOff, Layers3 } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { CinematicCamera, defaultAscent, type AscentOptions } from "../environment/cinematic-camera";
+import { CompletionCinematic, defaultCompletion, type CompletionOptions, type CompletionPhase } from "../environment/completion-cinematic";
 import { LightingClock } from "../environment/clock";
 import { defaultEnvironment, environmentalJourneys, journeyProgress, type EnvironmentId, type EnvironmentJourney } from "../environment/environment-journeys";
 import { journeys, type JourneyId } from "../environment/journeys";
@@ -17,6 +18,13 @@ import { defaultReveal, revealPresets, type RevealOptions, type RevealPresetId }
 import { defaultWeather, WeatherRuntime, type WeatherOptions, type WeatherPreset, type WeatherTest } from "../environment/weather";
 import { Controls } from "./controls";
 import { RevealPresentation } from "./summit-reveal-controls";
+import { defaultKinetic, type KineticOptions } from "../environment/kinetic-ascent";
+import { KineticOverlay } from "./kinetic-controls";
+import { defaultTraversal, traversalWorld, VerticalTraversal, type TraversalOptions } from "../environment/vertical-traversal";
+import { defaultGoat, GoatAnimation, goatScale, goatSilhouetteHeight, type GoatOptions } from "../environment/goat-motion";
+import { makeTraversalTerrain } from "../environment/vertical-terrain";
+import { useTraversalPreparation } from "../environment/traversal-preparation";
+import { TraversalOverlay, TraversalPerformance } from "./vertical-traversal-controls";
 
 export function AtmosphereLab() {
   const [settings, setSettings] = useState<Settings>(defaults);
@@ -24,9 +32,21 @@ export function AtmosphereLab() {
   const world = useMemo(() => generateMountain(mountain), [mountain]);
   const [mountainVisible, setMountainVisible] = useState(true);
   const [mountainCamera, setMountainCamera] = useState(defaultCamera);
-  const [cinematic] = useState(() => new CinematicCamera());
+  const [cinematic] = useState(() => new CinematicCamera(true));
   const [ascent, setAscent] = useState(defaultAscent);
   const [reveal, setReveal] = useState(defaultReveal);
+  const [kinetic, setKinetic] = useState(defaultKinetic);
+  const [traversal] = useState(() => new VerticalTraversal());
+  const [completion] = useState(() => new CompletionCinematic());
+  const [completionOptions, setCompletionOptions] = useState(defaultCompletion);
+  const { phase: completionPhase } = useSyncExternalStore(completion.subscribeStatus, completion.getStatus, completion.getStatus);
+  const completing = completionPhase !== "idle";
+  const [traversalActive, setTraversalActive] = useState(false);
+  const [traversalOptions, setTraversalOptions] = useState(defaultTraversal);
+  const [goat, setGoat] = useState(defaultGoat);
+  const [goatAnimation] = useState(() => new GoatAnimation());
+  const [completionGoatAnimation] = useState(() => new GoatAnimation());
+  const completionGoat = useMemo<GoatOptions>(() => ({ ...goat, concept: "snowball-refined" }), [goat]);
   const [reviewCamera, setReviewCamera] = useState(false);
   const [mountainGuides, setMountainGuides] = useState(defaultMountainGuides);
   const [environmentId, setEnvironmentId] = useState<EnvironmentId>(defaultEnvironment);
@@ -44,20 +64,40 @@ export function AtmosphereLab() {
   const cueWeather = useRef(false);
   const palette = palettes[settings.palette];
   const seed = settings.seed || defaults.seed;
+  const traversalTerrain = useMemo(() => makeTraversalTerrain(seed), [seed]);
+  const completionWorld = useMemo(() => completing ? generateMountain({ ...mountain, seed }) : undefined,
+    [completing, mountain, seed]);
+  const completionTraversal = useMemo<TraversalOptions>(() => ({
+    ...traversalOptions, scrollPreset: "Extreme", goat: true,
+  }), [traversalOptions]);
+  useTraversalPreparation(traversalTerrain, completing ? completion.traversal : traversal, cinematic, traversalActive || completing,
+    traversalOptions.recallStart, traversalOptions.gain, traversalOptions.scroll);
   const environment: EnvironmentJourney = environmentalJourneys[environmentId];
   const journey = journeyId ? journeys[journeyId] : environment.lighting;
   const automatic = mode === "automatic";
   const stop = useCallback(() => setPlaying(false), []);
   const advanceWeather = useCallback((seconds: number, observed: number) => {
+    if (completing) {
+      completion.advance(seconds, completionOptions, completionTraversal, goatSilhouetteHeight * goatScale(goat.scale),
+        reducedMotion || completionOptions.reduced);
+      if (!reducedMotion && !completionOptions.reduced && !completion.getStatus().paused) completionGoatAnimation.advance(seconds);
+    } else if (traversalActive) {
+      traversal.advance(seconds, traversalOptions, reducedMotion, goatSilhouetteHeight * goatScale(goat.scale));
+      if (!reducedMotion) goatAnimation.advance(seconds);
+    }
     weather.advance(seconds, journeyProgress(clock.getFrame().hour, journey), observed);
-  }, [weather, clock, journey]);
+  }, [weather, clock, journey, traversalActive, traversal, traversalOptions, reducedMotion, goat.scale, goatAnimation,
+    completing, completion, completionOptions, completionTraversal, completionGoatAnimation]);
   const animateAmbience = !reducedMotion && (weatherOptions.automatic || weatherOptions.duration > 0
     || Object.values(weatherOptions.effects).some(Boolean));
-  usePlayback(clock, journey, playing && automatic, speed, loop, stop, animateAmbience, advanceWeather, weather.suspend);
+  usePlayback(clock, journey, playing && automatic, speed, loop, stop,
+    animateAmbience || traversalActive || (completing && !(completionPhase === "final" && (reducedMotion || completionOptions.reduced))),
+    advanceWeather, weather.suspend);
 
   useLayoutEffect(() => {
-    cinematic.configure(ascent, reducedMotion, reveal);
-  }, [cinematic, ascent, reducedMotion, reveal]);
+    cinematic.configure(ascent, reducedMotion, reveal, kinetic);
+  }, [cinematic, ascent, reducedMotion, reveal, kinetic]);
+  useLayoutEffect(() => cinematic.syncKineticWorld(world), [cinematic, world]);
 
   useEffect(() => {
     document.addEventListener("visibilitychange", cinematic.visibilityChanged);
@@ -68,9 +108,22 @@ export function AtmosphereLab() {
   }, [cinematic]);
 
   function enableAscent() {
+    completion.reset();
+    setTraversalActive(false);
     if (!reviewCamera) return;
     cinematic.adopt(mountainCamera);
     setReviewCamera(false);
+  }
+
+  function activateTraversal(value: boolean) {
+    completion.reset();
+    if (value) cinematic.pause();
+    setTraversalActive(value);
+  }
+
+  function showGoat() {
+    activateTraversal(true);
+    setTraversalOptions((current) => current.goat ? current : { ...current, goat: true });
   }
 
   function updateAscent<K extends keyof AscentOptions>(key: K, value: AscentOptions[K]) {
@@ -94,6 +147,22 @@ export function AtmosphereLab() {
       fogLayers: { ...current.fogLayers, nearEnabled: true, near: null, foreground: null },
     }));
     setReveal((current) => ({ ...current, intensity: preset.bank }));
+  }
+
+  function playCompletion() {
+    cinematic.pause();
+    completion.play(completionOptions.destination, reducedMotion || completionOptions.reduced);
+  }
+
+  function inspectCompletion(phase: CompletionPhase) {
+    cinematic.pause();
+    if ((reducedMotion || completionOptions.reduced) && phase !== "final") completion.skip(completionOptions.destination);
+    else completion.inspect(phase, completionOptions.destination);
+  }
+
+  function skipCompletion() {
+    cinematic.pause();
+    completion.skip(completionOptions.destination);
   }
 
   useLayoutEffect(() => {
@@ -206,6 +275,8 @@ export function AtmosphereLab() {
   }
 
   function reset() {
+    completion.reset();
+    setCompletionOptions(defaultCompletion);
     cueWeather.current = weatherOptions !== defaultWeather || environmentId !== defaultEnvironment || journeyId !== null;
     setSettings(defaults);
     setMountain(defaultMountain);
@@ -214,7 +285,13 @@ export function AtmosphereLab() {
     setReviewCamera(false);
     setAscent(defaultAscent);
     setReveal(defaultReveal);
-    cinematic.view(0);
+    setKinetic(defaultKinetic);
+    setTraversalActive(false);
+    setTraversalOptions(defaultTraversal);
+    setGoat(defaultGoat);
+    goatAnimation.play("idle");
+    traversal.jump(0);
+    cinematic.view(0, true);
     setMountainGuides(defaultMountainGuides);
     setJourneyId(null);
     setEnvironmentId(defaultEnvironment);
@@ -276,9 +353,20 @@ export function AtmosphereLab() {
       <Landscape settings={settings.seed ? settings : { ...settings, seed }} palette={palette}
         clock={clock} mode={mode} journey={journey} reducedMotion={reducedMotion} weather={weather}
         weatherOptions={weatherOptions} moonWildlife={environment.moonWildlife ?? false}
-        world={world} archetype={mountain.archetype} mountainVisible={mountainVisible} camera={mountainCamera}
-        cinematic={cinematic} ascent={ascent} reveal={reveal} reviewCamera={reviewCamera} guides={mountainGuides} preview={preview} />
-      <RevealPresentation controller={cinematic} enabled={!reviewCamera && mountainVisible} showResults={reveal.results} />
+        world={completionWorld ?? world} archetype={mountain.archetype} mountainVisible={mountainVisible} camera={mountainCamera}
+        cinematic={cinematic} ascent={ascent} reveal={reveal} kinetic={kinetic} reviewCamera={reviewCamera} guides={mountainGuides} preview={preview}
+        traversal={completing ? completion.traversal : traversalActive ? traversal : undefined}
+        traversalOptions={completing ? completionTraversal : traversalOptions} traversalTerrain={traversalTerrain}
+        goat={completing ? completionGoat : goat} goatAnimation={completing ? completionGoatAnimation : goatAnimation}
+        completion={completing ? completion : undefined} completionOptions={completionOptions}
+        completionSource={completionPhase === "ascent" || completionPhase === "cloud"} />
+      <RevealPresentation controller={cinematic} enabled={!completing && !traversalActive && !reviewCamera && mountainVisible} showResults={reveal.results} />
+      <KineticOverlay controller={cinematic} world={world} options={kinetic} enabled={!completing && !traversalActive && !reviewCamera && mountainVisible} />
+      {completing && completionPhase !== "final" && <button type="button" className="reveal-skip" data-lab-ui
+        onClick={skipCompletion}>Skip completion cinematic</button>}
+      {!completing && traversalActive && <TraversalOverlay traversal={traversal} indicator={traversalOptions.indicator} />}
+      {!completing && traversalActive && !preview && traversalOptions.diagnostics &&
+        <TraversalPerformance traversal={traversal} weather={weather} terrain={traversalTerrain} />}
       {!preview && <header className="masthead" data-lab-ui>
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
@@ -311,6 +399,8 @@ export function AtmosphereLab() {
           spec: mountain, camera: mountainCamera, visible: mountainVisible, guides: mountainGuides,
           update: (change) => setMountain((current) => ({ ...current, ...change })),
           aim: (change) => {
+            completion.reset();
+            setTraversalActive(false);
             cinematic.pause();
             setReviewCamera(true);
             setMountainCamera((current) => ({ ...current, ...change }));
@@ -318,8 +408,42 @@ export function AtmosphereLab() {
           guide: (key, value) => setMountainGuides((current) => ({ ...current, [key]: value })),
           show: setMountainVisible, regenerate: regenerateMountain,
         }} cinematic={{ controller: cinematic, world, options: ascent, mediaReduced: reducedMotion, enable: enableAscent, update: updateAscent }}
+        completion={{ controller: completion, options: completionOptions, variant: mountain.archetype, reduced: reducedMotion,
+          play: playCompletion, inspect: inspectCompletion, skip: skipCompletion,
+          clean: () => { if (!completing) playCompletion(); setPreview(true); },
+          choosePreset: (id) => {
+            chooseRevealPreset(id);
+            setCompletionOptions((current) => ({ ...current, density: revealPresets[id].bank }));
+          },
+          chooseVariant: (archetype) => setMountain((current) => ({ ...current, archetype })),
+          update: <K extends keyof CompletionOptions,>(key: K, value: CompletionOptions[K]) =>
+            setCompletionOptions((current) => ({ ...current, [key]: value })) }}
         reveal={{ controller: cinematic, options: reveal, mediaReduced: reducedMotion || ascent.reduced,
           enable: () => { enableAscent(); setMountainVisible(true); }, choosePreset: chooseRevealPreset, update: updateReveal }}
+        kinetic={{ controller: cinematic, world, options: kinetic, hidden: preview,
+          enable: () => { enableAscent(); setMountainVisible(true); }, clean: () => setPreview(true),
+          scaleWorld: (worldScale) => setMountain((current) => ({ ...current, worldScale })),
+          update: <K extends keyof KineticOptions,>(key: K, value: KineticOptions[K]) =>
+            setKinetic((current) => ({ ...current, [key]: value })) }}
+        traversal={{ active: traversalActive, hidden: preview, traversal, options: traversalOptions,
+          activate: activateTraversal, clean: () => { activateTraversal(true); setPreview(true); },
+          update: <K extends keyof TraversalOptions,>(key: K, value: TraversalOptions[K]) =>
+            setTraversalOptions((current) => ({ ...current, [key]: value })) }}
+        goat={{
+          options: goat,
+          update: (key, value) => { showGoat(); setGoat((current) => ({ ...current, [key]: value })); },
+          play: (clip) => { showGoat(); goatAnimation.play(clip); },
+          visit: (altitude) => { showGoat(); traversal.jump(altitude); goatAnimation.play("idle"); },
+          light: (hour) => { showGoat(); changeMode("automatic"); seek(hour); },
+          playTraversal: () => {
+            showGoat();
+            goatAnimation.play("idle");
+            const distance = 650;
+            const start = Math.min(traversal.getFrame().altitude, traversalWorld.maximum - distance);
+            traversal.run(start, [{ delta: distance }]);
+          },
+          clean: () => { showGoat(); setPreview(true); },
+        }}
         timeline={{
           mode, journeyId, journey, clock, speed, loop, playing,
           setMode: changeMode, setJourney: selectJourney, setHour: seek,

@@ -3,8 +3,8 @@ import type { ReactNode } from "react";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Atmosphere Lab · DailyPeak",
-  description: "A development sandbox for DailyPeak’s living mountain.",
+  title: "DailyPeak",
+  description: "A daily mountain to climb with Snowball.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {

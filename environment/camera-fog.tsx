@@ -3,29 +3,31 @@ import { seededRandom } from "./terrain";
 import { intensityGain, smooth, weatherEventLength, type WeatherFrame, type WeatherOptions } from "./weather";
 import type { bindFogBuffer } from "./fog-buffer";
 
-type Bank = { center: number; rise: number; breadth: number; phase: number; lobes: { x: number; y: number; rx: number; ry: number }[] };
+type Bank = { center: number; rise: number; breadth: number; phase: number; soft: boolean;
+  lobes: { x: number; y: number; rx: number; ry: number }[] };
 
-export function makeFogBanks(seed: string): Bank[] {
+export function makeFogBanks(seed: string, soft = false): Bank[] {
   const random = seededRandom(`${seed}/camera-fog/v1`);
   return Array.from({ length: 6 }, (_, index) => ({
+    soft,
     center: [210, 700, 1070, 310, 800, 1160][index],
     rise: [506, 715, 853, 225, 528, 811][index] + (random() - 0.5) * 105,
     breadth: 0.88 + random() * 0.25,
     phase: random() * Math.PI * 2,
     lobes: Array.from({ length: 5 }, (_, layer) => ({
-      x: (layer - 2) * 188 + (random() - 0.5) * 140,
-      y: (random() - 0.5) * 172,
-      rx: 270 + random() * 180,
-      ry: 130 + random() * 132,
+      x: (layer - 2) * (soft ? 214 : 188) + (random() - 0.5) * 140,
+      y: (random() - 0.5) * (soft ? 247 : 172),
+      rx: 270 + random() * (soft ? 235 : 180),
+      ry: (soft ? 92 : 130) + random() * (soft ? 154 : 132),
     })),
   }));
 }
 
-export function FogBankDefinitions({ id }: { id: string }) {
+export function FogBankDefinitions({ id, soft }: { id: string; soft: boolean }) {
   return <radialGradient id={`${id}-volumetric-fog`} data-fog-paint="">
-    <stop stopColor="var(--camera-fog-color)" stopOpacity="0.99" />
-    <stop offset="0.36" stopColor="var(--camera-fog-color)" stopOpacity="0.88" />
-    <stop offset="0.67" stopColor="var(--camera-fog-color)" stopOpacity="0.42" />
+    <stop stopColor="var(--camera-fog-color)" stopOpacity={soft ? .82 : .99} />
+    <stop offset="0.36" stopColor="var(--camera-fog-color)" stopOpacity={soft ? .56 : .88} />
+    <stop offset="0.67" stopColor="var(--camera-fog-color)" stopOpacity={soft ? .19 : .42} />
     <stop offset="1" stopColor="var(--camera-fog-color)" stopOpacity="0" />
   </radialGradient>;
 }
@@ -60,6 +62,8 @@ const valleyCenters = [245, 790, 560] as const;
 
 export type CameraAtmosphere = {
   elevation: number; position: number; clouds: "off" | "weather" | "curated";
+  kinetic?: { rush: number; curated: boolean; bank: number; y: number };
+  traversal?: { crossing: number; y: number; sea: number; banks: readonly [number, number, number] };
   reveal?: { crossing: number; distance: number; intensity: number; air: number; banks: [number, number, number] };
 };
 
@@ -81,14 +85,20 @@ export function bindFogBanks(svg: SVGSVGElement, banks: Bank[], portrait: number
     const cloudStrength = camera?.clouds === "curated" ? .75
       : clamp((frame.state.cover - .47) * 1.26 + frame.state.fog * .54) * .62;
     const reveal = camera?.reveal;
+    const flight = camera?.kinetic;
+    const traversal = camera?.traversal;
     const climate = clamp((frame.state.cover - .29) * .83 + frame.state.fog * .83 + frame.state.storm * .18);
     const crossing = !reduced && camera && camera.clouds !== "off" && nearEnabled && options.profiling.cameraFog
-      ? reveal ? (options.effects.fog ? reveal.crossing * reveal.intensity * climate : 0)
+      ? traversal ? (options.effects.fog ? traversal.crossing : 0)
+        : flight ? (options.effects.fog ? flight.rush * flight.bank
+        * (flight.curated || camera.clouds === "curated" ? 1.14 : cloudStrength) : 0)
+        : reveal ? (options.effects.fog ? reveal.crossing * reveal.intensity * climate : 0)
         : cloudStrength * ease(1 - Math.abs(cloudDistance) / .36) : 0;
     const lit = tint(tint(state.mist, state.sunColor, clamp(state.sun.glow * 0.71)),
       state.moonColor, clamp(state.moon.glow * 0.88 + (1 - state.ambient) * 0.14));
     const neutral = tint([117, 132, 158], [226, 228, 218], state.ambient);
-    const color = cssColor(tint(neutral, lit, lighting / 100));
+    const litFog = tint(neutral, lit, lighting / 100);
+    const color = cssColor(traversal ? tint(litFog, state.sky[1], .25) : litFog);
     if (previousColor !== color) {
       gradient.style.setProperty("--camera-fog-color", color);
       previousColor = color;
@@ -121,17 +131,28 @@ export function bindFogBanks(svg: SVGSVGElement, banks: Bank[], portrait: number
           height *= 1 - reveal.air * (index === 2 ? .27 : .14);
           strength = Math.max(strength, climate * reveal.air * (.17 + reveal.intensity * .39) * (1 - index * .19));
         }
+        if (traversal && options.effects.fog) {
+          y = mix(y, traversal.banks[index] + wobble * 44, traversal.sea);
+          x = mix(x, valleyCenters[index] + wobble * 65, traversal.sea * .75);
+          width *= 1 + traversal.sea * .52;
+          height *= 1 - traversal.sea * (index === 0 ? .08 : .24);
+          strength = Math.max(strength, traversal.sea * (.56 - index * .095));
+        }
       } else if (reveal) {
         y += reveal.air * 530;
         strength *= 1 - reveal.air * .84;
       }
       if (nearLayer && crossing > .002) {
         const rank = index - 3;
-        x = mix(x, 290 + rank * 210 + wobble * 130, crossing);
-        y = mix(y, 210 + rank * 265 + (reveal?.distance ?? cloudDistance) * 1240, Math.min(1, crossing * 1.8));
+        const bankX = traversal ? 210 + rank * 310 + wobble * 165 : 290 + rank * 210 + wobble * 130;
+        x = mix(x, bankX, crossing);
+        const bankY = traversal ? 640 + (traversal.y - 640) * (.72 + rank * .20) + (rank - 1) * 164
+          : flight ? 500 + (flight.y - 500) * (.66 + rank * .17) + (rank - 1) * 195
+          : 210 + rank * 265 + (reveal?.distance ?? cloudDistance) * 1240;
+        y = mix(y, bankY, Math.min(1, crossing * 1.8));
         width *= 1 + crossing * .54;
-        height *= 1 + crossing * .72;
-        strength = Math.max(strength, crossing * (1 - Math.abs(rank - 1) * .12));
+        height *= 1 + crossing * (traversal ? .48 + rank * .14 : .72);
+        strength = Math.max(strength, crossing * (1 - Math.abs(rank - 1) * (traversal ? .30 : .12)));
       }
       if (nearLayer && cue) {
         const rank = index - 3;

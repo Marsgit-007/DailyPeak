@@ -12,6 +12,10 @@ import { EnvironmentDiagnostics } from "./environment-diagnostics";
 import { MountainControls, type MountainControlsProps } from "./mountain-controls";
 import { CinematicControls, type CinematicControlsProps } from "./cinematic-controls";
 import { SummitRevealControls, type RevealControlsProps } from "./summit-reveal-controls";
+import { KineticControls, type KineticControlsProps } from "./kinetic-controls";
+import { VerticalTraversalControls, type TraversalControlsProps } from "./vertical-traversal-controls";
+import { MountainGoatControls, type MountainGoatControlsProps } from "./mountain-goat-controls";
+import { CompletionControls, type CompletionControlsProps } from "./completion-controls";
 
 type NumericSetting = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];
 type SliderSpec = { key: NumericSetting; label: string; min: number; max: number; unit?: string };
@@ -71,6 +75,10 @@ type ControlsProps = {
   mountain: MountainControlsProps;
   cinematic: CinematicControlsProps;
   reveal: RevealControlsProps;
+  completion: CompletionControlsProps;
+  kinetic: KineticControlsProps;
+  traversal: TraversalControlsProps;
+  goat: MountainGoatControlsProps;
   update: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
   selectPalette: (palette: PaletteId) => void;
   setSkyStop: (index: number, value: string) => void;
@@ -78,7 +86,7 @@ type ControlsProps = {
   reset: () => void;
 };
 
-export function Controls({ settings, hidden, timeline, weather, mountain, cinematic, reveal, update, selectPalette, setSkyStop, regenerate, reset }: ControlsProps) {
+export function Controls({ settings, hidden, timeline, weather, mountain, cinematic, reveal, completion, kinetic, traversal, goat, update, selectPalette, setSkyStop, regenerate, reset }: ControlsProps) {
   const sky = settings.sky ?? palettes[settings.palette].sky;
   const manual = timeline.mode === "manual";
   const renderSlider = (spec: SliderSpec) => <Slider key={spec.key} spec={spec}
@@ -90,7 +98,11 @@ export function Controls({ settings, hidden, timeline, weather, mountain, cinema
         <div><h2 id="inspector-title">Environment</h2><p>Landscape controls</p></div>
       </header>
       <div className="inspector-scroll" tabIndex={0} aria-label="Environment settings" role="region">
+        <CompletionControls {...completion} />
+        <VerticalTraversalControls {...traversal} />
+        <MountainGoatControls {...goat} />
         <CinematicControls {...cinematic} hidden={hidden} />
+        <KineticControls {...kinetic} />
         <SummitRevealControls {...reveal} hidden={hidden} />
         <MountainControls {...mountain} />
         <EnvironmentPicker {...weather} />

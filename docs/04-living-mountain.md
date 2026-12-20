@@ -36,21 +36,21 @@ These are the approved foundational palette. Daily environments may use coordina
 
 ## 3. One continuous mountain
 
-The three stages are elevations within a single coherent world, not unrelated background illustrations. The camera travels upward when the player climbs. Branching routes may follow distinct trails but converge at the shared Summit. A small abstract climber or marker represents progress without requiring character controls.
+The creative direction pairs illusion-based vertical traversal with the composed mountain reveal. A small placeholder goat provides scale beside the Base Camp tent and remains the player's visual reference during a climb. The scrolling terrain blends between altitude zones while keeping the current light and weather. The existing mountain artwork will take over during a future cloud passage.
 
-### Base Camp
+Trivia stages and altitude zones are independent. Earned altitude comes from performance. The animated altitude approaches the earned value, and the zone follows the animated altitude. Several players can reach the same challenge at different heights.
 
-Lower terrain, grass or snow as appropriate, sparse trees and optional camp objects. Lighting and weather follow the daily atmosphere rather than a fixed morning preset.
+| Fictional prototype altitude | Zone | Visual character |
+| --- | --- | --- |
+| 0–200 m | The Foothills | Tent, sage grass, flowers and butterflies |
+| 200–1,000 m | The Wildwood | Pines, layered woodland slopes and drifting leaves |
+| 1,000–2,500 m | The High Alps | Open cliffs, sparse meadows, waterfalls and raptors |
+| 2,500–4,000 m | The Cloud Belt | Deep clouds, near fog and glimpses of distant slopes |
+| 4,000–6,000 m | The Frozen Heights | Snow, ice, frozen falls and stronger wind |
+| 6,000–8,000 m | Above the Clouds | Snowy slopes and broad cloud banks below the climber |
+| 8,000–10,000 m | The Roof of the World | Deep skies, exposed ice and distant views |
 
-### The Ridge
-
-Exposed ridges, drifting clouds and sparse vegetation; colours follow the evolving atmosphere. The landscape feels higher, more exposed and more expansive.
-
-### The Summit
-
-Open high-altitude terrain, optional snow and clouds below the player; lighting follows the evolving atmosphere. The final destination is visually distinct, with a flag unfurling on success.
-
-As elevation increases, vegetation generally becomes sparser, the soundscape changes and the horizon opens. Colour temperature is independent of elevation.
+The zone thresholds and metre values are fictional and configurable. The Lab's Impossible destinations of 0, 100 and 800 m, Recall changes of +600 and −300 m, and configurable Final Five climb are visual simulations. Production balancing, scoring and qualification are separate.
 
 ## 4. Ambient life
 
