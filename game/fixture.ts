@@ -34,7 +34,7 @@ export function fixtureMountain(day: Date): DailyMountain {
       ],
       recall: [recall("permits", "Tree permits", permits), recall("waypoints", "Trail markers", waypoints)],
       finalFive: { kind: "finalFive", id: "summit", category: "Summit register", sources,
-        prompt: "In this fixture, camps A–E are open and camps F–J are closed. Select statements that match the register.",
+        prompt: "Summit register excerpt, recorded in visit order: Camp H was chained shut and logged no guests; Camp C had its gate open and guests logged; Camp J was chained shut and logged no guests; Camp A had its gate open and guests logged; Camp F was chained shut and logged no guests; Camp E had its gate open and guests logged; Camp B had its gate open and guests logged; Camp G was chained shut and logged no guests; Camp D had its gate open and guests logged; Camp I was chained shut and logged no guests. Select the statements that match the register.",
         statements: [..."ABCDEFGHIJ"].map((letter, index) => ({ id: letter, text: `Camp ${letter} is open.`,
           true: index < 5, explanation: `Camp ${letter} is logged as ${index < 5 ? "open" : "closed"}.` })) },
     },

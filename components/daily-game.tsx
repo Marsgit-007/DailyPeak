@@ -4,6 +4,7 @@ import { useCallback, useMemo, useState, type FormEvent, type ReactNode } from "
 import { challenges, normaliseAnswer, type Challenge, type DailyMountain } from "../game/daily";
 import { fixtureRules, fixtureValidator } from "../game/fixture";
 import { createRunEngine, type Mode, type RunAction, type RunEngine, type StageResult, type Submission } from "../game/run";
+import { advanceSummitReveal, summitRevealView } from "../game/summit-reveal";
 import { Timer } from "./stage-timer";
 import { DailyMountainScene } from "./daily-mountain-scene";
 import { useDailyRun } from "./use-daily-run";
@@ -56,7 +57,7 @@ function AnswerInput({ question, draft, cap, change, lock }: {
     <button type="button" className="daily-primary" disabled={!draft.option} onClick={lock}>Lock answer</button>
   </>;
   if (question.kind === "finalFive" && draft.kind === "finalFive") return <>
-    <div className="daily-choices" role="group" aria-label="Choose true statements">
+    <div className="daily-choices" role="group" aria-label="Choose statements">
       {question.statements.map((item) => {
         const selected = draft.statements.includes(item.id);
         return <button key={item.id} type="button" aria-pressed={selected} disabled={!selected && draft.statements.length >= cap}
@@ -64,6 +65,7 @@ function AnswerInput({ question, draft, cap, change, lock }: {
             : [...draft.statements, item.id] })}>{item.text}</button>;
       })}
     </div>
+    <p role="status">{draft.statements.length} of {cap} selected</p>
     <button type="button" className="daily-primary" disabled={!draft.statements.length} onClick={lock}>Lock statements</button>
   </>;
   return null;
@@ -71,18 +73,16 @@ function AnswerInput({ question, draft, cap, change, lock }: {
 
 function FixtureOutcomes({ question, send }: { question: Challenge; send: (action: RunAction) => void }) {
   const fill = (submission: Submission) => send({ type: "draft", challenge: question.id, submission });
+  if (question.kind === "finalFive") return null;
   return <div className="daily-simulation" aria-label="Development-only outcome samples">
     {question.kind === "impossible" ? question.options.map((option) => <button key={option.id} type="button"
       onClick={() => fill({ kind: "impossible", option: option.id })}>{{
         correct: "Correct sample", plausibleWrong: "Plausible wrong sample", impossible: "Impossible sample",
       }[option.classification]}</button>)
-      : question.kind === "recall" ? <>
+      : <>
         <button type="button" onClick={() => fill({ kind: "recall", guesses: question.answers.map((a) => a.text) })}>Perfect Recall sample</button>
         <button type="button" onClick={() => fill({ kind: "recall", guesses: [question.answers[0].text, "Granite", ...question.answers.slice(1, 7).map((a) => a.text)] })}>Recall sample with a slip</button>
         <button type="button" onClick={() => fill({ kind: "recall", guesses: [question.answers[0].text, "Granite", "Boulder"] })}>Failed Recall sample</button>
-      </> : <>
-        <button type="button" onClick={() => fill({ kind: "finalFive", statements: question.statements.filter((s) => s.true).map((s) => s.id) })}>Successful Summit sample</button>
-        <button type="button" onClick={() => fill({ kind: "finalFive", statements: question.statements.filter((s) => !s.true).map((s) => s.id) })}>Failed Summit sample</button>
       </>}
   </div>;
 }
@@ -97,10 +97,36 @@ function Result({ result, question }: { result: StageResult; question?: Challeng
       <li key={index}>{entry.value} <strong>{labels[entry.classification]}</strong></li>)}</ol>}
     {question?.kind === "impossible" && <ul className="daily-result">{question.options.map((option) =>
       <li key={option.id}><strong>{option.text}</strong> {option.explanation}</li>)}</ul>}
-    {question?.kind === "finalFive" && <details><summary>Read the truth key</summary>
+    {question?.kind === "finalFive" && <>
+      <p><strong>Truth key</strong></p>
       <ul className="daily-result">{question.statements.map((item) =>
-        <li key={item.id}><strong>{item.true ? "True" : "False"}</strong> {item.explanation}</li>)}</ul>
-    </details>}
+        <li key={item.id}><strong>{item.text}</strong> {item.true ? "True" : "False"} — {item.explanation}</li>)}</ul>
+    </>}
+  </>;
+}
+
+export function SummitResult({ result, question, onContinue }: {
+  result: StageResult; question: Challenge; onContinue: () => void;
+}) {
+  const [step, setStep] = useState(0);
+  const view = summitRevealView(result, step);
+  const labels = { correct: "Correct", incorrect: "Incorrect", impossible: "Impossible", plausibleWrong: "Plausible wrong", duplicate: "Duplicate" };
+  const latest = view.visible.at(-1);
+  if (view.summary) return <>
+    <p role="status" className="sr-only">{result.timedOut ? "Time expired. " : ""}{result.passed ? "Stage cleared." : "This stage ended the climb."}
+      {result.score !== null ? ` Net score ${result.score}.` : ""}</p>
+    <Result result={result} question={question} />
+    {result.score !== null && <p>Net score {result.score}</p>}
+    <button className="daily-primary" type="button" onClick={onContinue}>Continue</button>
+  </>;
+  return <>
+    <p role="status">{view.revealed} of {view.total} revealed{latest &&
+      <span className="sr-only">: {latest.value} {labels[latest.classification]}</span>}</p>
+    {view.visible.length > 0 && <ol className="daily-result">{view.visible.map((entry, index) =>
+      <li key={`${entry.id ?? entry.value}-${index}`}>{entry.value} <strong>{labels[entry.classification]}</strong>
+        {entry.explanation ? ` ${entry.explanation}` : ""}</li>)}</ol>}
+    <button type="button" className="daily-primary"
+      onClick={() => setStep(advanceSummitReveal(step, view.total))}>{view.allRevealed ? "Show result" : "Reveal next statement"}</button>
   </>;
 }
 
@@ -147,8 +173,13 @@ export function DailyGame({ engine }: { engine: RunEngine }) {
     {fixture && <FixtureOutcomes question={challenge} send={send} />}
   </ScenePanel>;
   else if (state.phase === "resolved") panel = <ScenePanel stage={state.result.stage} title="Stage result" focus>
-    <Result result={state.result} question={engine.get(state.result.stage, state.result.challenge)} />
-    <button className="daily-primary" type="button" onClick={() => send({ type: "continue" })}>Continue</button>
+    {state.result.stage === "finalFive" && engine.get(state.result.stage, state.result.challenge)?.kind === "finalFive"
+      ? <SummitResult key={`${state.result.challenge}-${state.result.lockedAt}`} result={state.result}
+          question={engine.get(state.result.stage, state.result.challenge)!} onContinue={() => send({ type: "continue" })} />
+      : <>
+          <Result result={state.result} question={engine.get(state.result.stage, state.result.challenge)} />
+          <button className="daily-primary" type="button" onClick={() => send({ type: "continue" })}>Continue</button>
+        </>}
   </ScenePanel>;
   else if (state.phase === "summitIntro") panel = <ScenePanel stage="finalFive" title="The Final Five" focus>
     <p>Select up to five statements you believe are true.</p>

@@ -12,6 +12,7 @@ const { matchRecallAnswers } = require("../game/recall-matching.ts");
 const { fixtureMountain, fixtureRules, fixtureValidator } = require("../game/fixture.ts");
 const { createRunEngine, initialRun } = require("../game/run.ts");
 const { applyRun, emptyRun, readRun, restoreRun, runKey, writeRun } = require("../game/storage.ts");
+const { advanceSummitReveal, summitRevealView } = require("../game/summit-reveal.ts");
 const { baseCampMountain } = require("../game/base-camp-content.ts");
 const { baseCampEngine, baseCampRules } = require("../game/base-camp.ts");
 const { deadlineClock, remainingMs } = require("../game/timer.ts");
@@ -62,6 +63,24 @@ function openRecall(attempt) {
   attempt.send({ type: "tick" }, 3000);
   assert.equal(attempt.state.phase, "active");
   assert.equal(attempt.state.stage, "recall");
+}
+function openSummit(attempt) {
+  openRecall(attempt);
+  draft(attempt, { kind: "recall", guesses: ["Pine", "Alder", "Willow", "Rowan", "Birch"] });
+  lock(attempt);
+  assert.equal(attempt.state.result.passed, true);
+  attempt.send({ type: "continue" });
+  finishVisual(attempt);
+  assert.equal(attempt.state.phase, "summitIntro");
+  attempt.send({ type: "beginSummit" });
+  attempt.send({ type: "tick" }, 3000);
+  assert.equal(attempt.state.phase, "active");
+  assert.equal(attempt.state.stage, "finalFive");
+  assert.equal(attempt.state.challenge, "summit");
+  // Standard fixture Summit window also carries the 10 s of Rope banked by
+  // the manual Ridge lock above: 45 s + 10 s.
+  assert.equal(attempt.state.deadline - attempt.time, 55_000);
+  return attempt.state.deadline - attempt.time;
 }
 
 test("daily identity and content are stable across UTC offsets, then rotate at midnight", () => {
@@ -787,4 +806,555 @@ test("Fixture Recall manual lock, timeout and journal replay use the matcher wit
       [prefix + "Pine", undefined, "incorrect"], ["Pine", "0", "correct"],
     ]);
   }
+});
+
+test("Summit fixture is a self-contained ten-statement exercise with five preserved true IDs", () => {
+  const summit = mountain.stages.finalFive;
+  assert.equal(summit.id, "summit");
+  assert.equal(summit.statements.length, 10);
+  assert.deepEqual(summit.statements.map((statement) => statement.id), [..."ABCDEFGHIJ"]);
+  assert.deepEqual(summit.statements.filter((statement) => statement.true).map((statement) => statement.id),
+    ["A", "B", "C", "D", "E"]);
+  assert.deepEqual(validateMountain(mountain), []);
+  // The prompt carries the register evidence itself, in scrambled visit
+  // order, instead of naming the true range directly.
+  assert.ok(!summit.prompt.includes("A–E") && !summit.prompt.includes("F–J"));
+  assert.ok(!summit.prompt.includes("camps A") && !summit.prompt.includes("Camp A is open"));
+  for (const { id } of summit.statements) assert.ok(summit.prompt.includes(`Camp ${id} `), `prompt evidences Camp ${id}`);
+  for (const statement of summit.statements) assert.ok(statement.text.trim() && statement.explanation.trim());
+  // No answer-filling Summit controls remain in active play.
+  const game = fs.readFileSync(require.resolve("../components/daily-game.tsx"), "utf8");
+  assert.ok(!game.includes("Successful Summit sample") && !game.includes("Failed Summit sample"));
+  assert.ok(!game.includes("question.statements.filter((s) => s.true)") &&
+    !game.includes("question.statements.filter((s) => !s.true)"));
+});
+
+test("Summit selection boundaries reject empty lock, unknown, duplicate and over-cap drafts without losing the saved draft", () => {
+  const attempt = run();
+  const windowMs = openSummit(attempt);
+  assert.equal(windowMs, 55_000);
+  assert.deepEqual(attempt.state.draft, { kind: "finalFive", statements: [] });
+
+  // Empty manual lock is rejected; the stage stays active and uncommitted.
+  const savedBeforeEmpty = attempt.saved;
+  assert.deepEqual(lock(attempt), []);
+  assert.equal(attempt.saved, savedBeforeEmpty);
+  assert.equal(attempt.state.phase, "active");
+  assert.equal(attempt.state.results.filter((result) => result.stage === "finalFive").length, 0);
+
+  // A partial selection (including below the cap) is saved in selection order.
+  draft(attempt, { kind: "finalFive", statements: ["C", "A"] });
+  assert.deepEqual(attempt.state.draft.statements, ["C", "A"]);
+
+  for (const invalid of [
+    ["Z"], ["A", "Z"], ["B", "Z"], ["A", "A"], ["A", "B", "C", "D", "E", "F"], [""],
+  ]) {
+    const before = attempt.saved;
+    assert.deepEqual(draft(attempt, { kind: "finalFive", statements: invalid }), []);
+    assert.equal(attempt.saved, before);
+    assert.deepEqual(attempt.state.draft.statements, ["C", "A"]);
+    assert.equal(attempt.state.phase, "active");
+  }
+
+  // Deselection and reordering through ordinary drafts still work.
+  draft(attempt, { kind: "finalFive", statements: ["C"] });
+  assert.deepEqual(attempt.state.draft.statements, ["C"]);
+  draft(attempt, { kind: "finalFive", statements: [] });
+  assert.deepEqual(lock(attempt), []);
+  assert.equal(attempt.state.phase, "active");
+
+  // One selection may lock early.
+  draft(attempt, { kind: "finalFive", statements: ["E"] });
+  assert.deepEqual(lock(attempt), ["stageResolved"]);
+  assert.equal(attempt.state.result.timedOut, false);
+  assert.deepEqual(attempt.state.result.entries.map((entry) => [entry.id, entry.classification]),
+    [["E", "correct"]]);
+  assert.deepEqual(attempt.state.result.submission, { kind: "finalFive", statements: ["E"] });
+});
+
+test("deselecting the last Summit choice compacts the journal so refresh, reselection and an empty timeout replay exactly once", () => {
+  const attempt = run();
+  openSummit(attempt);
+  const altitudeBefore = attempt.state.altitude;
+
+  draft(attempt, { kind: "finalFive", statements: ["A"] });
+  const restoredSelected = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+  assert.notEqual(restoredSelected, undefined);
+  assert.deepEqual(restoredSelected.state, attempt.state);
+
+  // Clearing the only selection must not leave an empty first draft in the
+  // journal: replaying it would be a no-op entry and restore would fail.
+  draft(attempt, { kind: "finalFive", statements: [] });
+  assert.deepEqual(attempt.state.draft, { kind: "finalFive", statements: [] });
+  assert.equal(attempt.saved.journal.entries.filter(
+    (entry) => entry.action.type === "draft" && entry.action.challenge === "summit").length, 0);
+  const restoredEmpty = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+  assert.notEqual(restoredEmpty, undefined);
+  assert.deepEqual(restoredEmpty.state, attempt.state);
+  assert.equal(restoredEmpty.state.altitude, altitudeBefore);
+  assert.deepEqual(lock(attempt), []);
+  assert.equal(attempt.state.phase, "active");
+
+  // Selecting again after a refresh restores to the same draft.
+  const reselected = applyRun(attempt.engine, restoredEmpty,
+    { type: "draft", challenge: "summit", submission: { kind: "finalFive", statements: ["B", "F"] } }, attempt.time);
+  assert.deepEqual(reselected.saved.state.draft, { kind: "finalFive", statements: ["B", "F"] });
+  const restoredAgain = restoreRun(JSON.stringify(reselected.saved.journal), attempt.engine);
+  assert.notEqual(restoredAgain, undefined);
+  assert.deepEqual(restoredAgain.state, reselected.saved.state);
+
+  // The same compaction applies to clearing the only Recall guess.
+  const recallAttempt = run();
+  openRecall(recallAttempt);
+  draft(recallAttempt, { kind: "recall", guesses: ["Pine"] });
+  draft(recallAttempt, { kind: "recall", guesses: [] });
+  const restoredRecall = restoreRun(JSON.stringify(recallAttempt.saved.journal), recallAttempt.engine);
+  assert.notEqual(restoredRecall, undefined);
+  assert.deepEqual(restoredRecall.state, recallAttempt.state);
+
+  // Deselecting to zero and then timing out commits the empty selection once.
+  const timed = run();
+  openSummit(timed);
+  const timedAltitude = timed.state.altitude;
+  draft(timed, { kind: "finalFive", statements: ["A"] });
+  draft(timed, { kind: "finalFive", statements: [] });
+  assert.notEqual(restoreRun(JSON.stringify(timed.saved.journal), timed.engine), undefined);
+  assert.deepEqual(timed.send({ type: "tick" }, 55_000), ["stageResolved"]);
+  assert.equal(timed.state.result.timedOut, true);
+  assert.deepEqual(timed.state.result.entries, []);
+  assert.deepEqual(timed.state.result.submission, { kind: "finalFive", statements: [] });
+  assert.equal(timed.state.altitude, timedAltitude);
+  assert.equal(timed.state.results.filter((result) => result.stage === "finalFive").length, 1);
+  const timedRestored = restoreRun(JSON.stringify(timed.saved.journal), timed.engine);
+  assert.notEqual(timedRestored, undefined);
+  assert.deepEqual(timedRestored.state, timed.state);
+  assert.deepEqual(timed.send({ type: "tick" }, 1000), []);
+  assert.deepEqual(lock(timed), []);
+  assert.equal(timed.state.results.filter((result) => result.stage === "finalFive").length, 1);
+  assert.equal(timed.state.altitude, timedAltitude);
+});
+
+test("clearing a Summit draft bundled with the stage opening preserves the opening transition on replay", () => {
+  const attempt = run();
+  openRecall(attempt);
+  draft(attempt, { kind: "recall", guesses: ["Pine", "Alder", "Willow", "Rowan", "Birch"] });
+  lock(attempt);
+  attempt.send({ type: "continue" });
+  finishVisual(attempt);
+  assert.equal(attempt.state.phase, "summitIntro");
+  const altitudeBefore = attempt.state.altitude;
+  attempt.send({ type: "beginSummit" });
+  assert.equal(attempt.state.phase, "countdown");
+  const opensAt = attempt.state.opensAt;
+
+  // First draft dispatched exactly at opensAt, with no preceding tick: this
+  // single action both emits stageStarted and saves the draft.
+  attempt.send({ type: "draft", challenge: "summit", submission: { kind: "finalFive", statements: ["A"] } }, opensAt - attempt.time);
+  assert.equal(attempt.state.phase, "active");
+  assert.deepEqual(attempt.state.draft, { kind: "finalFive", statements: ["A"] });
+  assert.equal(attempt.state.deadline, opensAt + 55_000);
+  const restoredBundled = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+  assert.notEqual(restoredBundled, undefined);
+  assert.deepEqual(restoredBundled.state, attempt.state);
+
+  // Clearing it must keep the stage-opening transition in the journal so
+  // replay still reaches the same active empty draft with the same deadline.
+  attempt.send({ type: "draft", challenge: "summit", submission: { kind: "finalFive", statements: [] } }, 100);
+  assert.equal(attempt.state.phase, "active");
+  assert.deepEqual(attempt.state.draft, { kind: "finalFive", statements: [] });
+  assert.ok(attempt.saved.journal.entries.some((entry) => entry.at === opensAt && entry.action.type === "tick"),
+    "journal keeps an opening entry at opensAt");
+  assert.equal(attempt.saved.journal.entries.filter(
+    (entry) => entry.action.type === "draft" && entry.action.challenge === "summit").length, 0);
+  const restored = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+  assert.notEqual(restored, undefined);
+  assert.deepEqual(restored.state, attempt.state);
+  assert.equal(restored.state.phase, "active");
+  assert.equal(restored.state.deadline, attempt.state.deadline);
+  assert.equal(restored.state.altitude, altitudeBefore);
+
+  // Reselection after the clear restores identically, and clearing again
+  // followed by the deadline commits the empty selection exactly once.
+  draft(attempt, { kind: "finalFive", statements: ["B"] });
+  const restoredReselected = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+  assert.notEqual(restoredReselected, undefined);
+  assert.deepEqual(restoredReselected.state, attempt.state);
+  draft(attempt, { kind: "finalFive", statements: [] });
+  const restoredCleared = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+  assert.notEqual(restoredCleared, undefined);
+  assert.deepEqual(restoredCleared.state, attempt.state);
+  assert.equal(restoredCleared.state.deadline, attempt.state.deadline);
+  assert.deepEqual(attempt.send({ type: "tick" }, attempt.state.deadline - attempt.time), ["stageResolved"]);
+  assert.equal(attempt.state.result.timedOut, true);
+  assert.deepEqual(attempt.state.result.entries, []);
+  assert.deepEqual(attempt.state.result.submission, { kind: "finalFive", statements: [] });
+  assert.equal(attempt.state.altitude, altitudeBefore);
+  assert.equal(attempt.state.results.filter((result) => result.stage === "finalFive").length, 1);
+  const timedRestored = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+  assert.deepEqual(timedRestored.state, attempt.state);
+  assert.deepEqual(attempt.send({ type: "tick" }, 1000), []);
+  assert.deepEqual(lock(attempt), []);
+  assert.equal(attempt.state.results.filter((result) => result.stage === "finalFive").length, 1);
+  assert.equal(attempt.state.altitude, altitudeBefore);
+});
+
+test("Summit manual lock commits once in submission order and journal replay restores the same immutable result", () => {
+  const attempt = run();
+  openSummit(attempt);
+  draft(attempt, { kind: "finalFive", statements: ["E", "B", "F"] });
+  const altitudeBefore = attempt.state.altitude;
+  assert.deepEqual(lock(attempt), ["stageResolved"]);
+  assert.equal(attempt.state.phase, "resolved");
+  assert.deepEqual(attempt.state.result.entries.map((entry) => entry.id), ["E", "B", "F"]);
+  assert.deepEqual(attempt.state.result.entries.map((entry) => entry.classification), ["correct", "correct", "incorrect"]);
+  assert.equal(attempt.state.result.score, 1);
+  assert.equal(attempt.state.result.passed, false);
+  assert.equal(attempt.state.altitude, altitudeBefore);
+  assert.equal(attempt.state.results.filter((result) => result.stage === "finalFive").length, 1);
+
+  // Repeated lock, draft and tick cannot reopen input or recommit scoring.
+  const saved = attempt.saved, state = attempt.state;
+  assert.deepEqual(lock(attempt), []);
+  assert.deepEqual(draft(attempt, { kind: "finalFive", statements: ["A", "B", "C", "D", "E"] }), []);
+  assert.deepEqual(attempt.send({ type: "tick" }, 1000), []);
+  assert.equal(attempt.saved, saved);
+  assert.equal(attempt.state, state);
+  assert.equal(attempt.state.altitude, altitudeBefore);
+
+  const restored = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+  assert.equal(restored.state.phase, "resolved");
+  assert.deepEqual(restored.state.result, attempt.state.result);
+  assert.deepEqual(restored.state.result.entries, attempt.state.result.entries);
+  assert.equal(restored.state.altitude, altitudeBefore);
+  assert.equal(restored.state.results.length, attempt.state.results.length);
+  const relock = applyRun(attempt.engine, restored, { type: "lock", challenge: "summit" }, attempt.time);
+  assert.deepEqual(relock.events, []);
+  assert.equal(relock.saved, restored);
+
+  // A failing Summit requests no success cinematic on Continue, exactly once.
+  assert.deepEqual(attempt.send({ type: "continue" }), ["runFailed"]);
+  assert.equal(attempt.state.phase, "complete");
+  assert.equal(attempt.state.outcome, "failed");
+  assert.deepEqual(attempt.send({ type: "continue" }), []);
+  assert.deepEqual(attempt.send({ type: "visualDone", id: "summit/reveal" }), []);
+  assert.equal(attempt.state.outcome, "failed");
+});
+
+test("Summit timeout commits the saved selection exactly once, including an empty selection and a late lock race", () => {
+  // Saved partial selection wins on timeout.
+  const timed = run();
+  openSummit(timed);
+  draft(timed, { kind: "finalFive", statements: ["F", "A"] });
+  assert.deepEqual(timed.send({ type: "tick" }, 55_000), ["stageResolved"]);
+  assert.equal(timed.state.result.timedOut, true);
+  assert.deepEqual(timed.state.result.entries.map((entry) => entry.id), ["F", "A"]);
+  assert.deepEqual(timed.state.result.entries.map((entry) => entry.classification), ["incorrect", "correct"]);
+  assert.equal(timed.state.result.score, 0);
+  assert.equal(timed.state.results.filter((result) => result.stage === "finalFive").length, 1);
+  const timedSaved = timed.saved;
+  assert.deepEqual(timed.send({ type: "tick" }, 5000), []);
+  assert.deepEqual(lock(timed), []);
+  assert.equal(timed.saved, timedSaved);
+  const timedRestored = restoreRun(JSON.stringify(timed.saved.journal), timed.engine);
+  assert.deepEqual(timedRestored.state.result, timed.state.result);
+  assert.equal(timedRestored.state.result.timedOut, true);
+
+  // Empty timeout commits an empty selection immediately and survives replay.
+  const empty = run();
+  openSummit(empty);
+  assert.deepEqual(empty.send({ type: "tick" }, 55_000), ["stageResolved"]);
+  assert.equal(empty.state.result.timedOut, true);
+  assert.deepEqual(empty.state.result.entries, []);
+  assert.deepEqual(empty.state.result.submission, { kind: "finalFive", statements: [] });
+  assert.equal(empty.state.result.score, 0);
+  assert.equal(empty.state.result.passed, false);
+  assert.deepEqual(lock(empty), []);
+  assert.equal(empty.state.results.filter((result) => result.stage === "finalFive").length, 1);
+  const emptyRestored = restoreRun(JSON.stringify(empty.saved.journal), empty.engine);
+  assert.deepEqual(emptyRestored.state.result, empty.state.result);
+  assert.deepEqual(empty.send({ type: "continue" }), ["runFailed"]);
+  assert.deepEqual(empty.send({ type: "continue" }), []);
+  assert.equal(empty.state.outcome, "failed");
+
+  // A lock arriving at the deadline is reconciled as the single timeout commit.
+  const late = run();
+  openSummit(late);
+  draft(late, { kind: "finalFive", statements: ["A"] });
+  assert.deepEqual(lock(late, 55_000), ["stageResolved"]);
+  assert.equal(late.state.result.timedOut, true);
+  assert.deepEqual(late.state.result.entries.map((entry) => entry.id), ["A"]);
+  assert.equal(late.state.results.filter((result) => result.stage === "finalFive").length, 1);
+  assert.deepEqual(lock(late), []);
+  assert.equal(late.state.results.filter((result) => result.stage === "finalFive").length, 1);
+});
+
+test("Summit reveal steps clamp at the final entry and a separate summary", () => {
+  for (const ids of [[], ["E"], ["E", "B", "F"]]) {
+    const attempt = run();
+    openSummit(attempt);
+    if (ids.length) {
+      draft(attempt, { kind: "finalFive", statements: ids });
+      lock(attempt);
+    } else attempt.send({ type: "tick" }, 55_000);
+    const { result } = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine).state;
+    const end = ids.length ? ids.length + 1 : 0;
+    for (let step = 0; step <= end; step++) {
+      const view = summitRevealView(result, step);
+      assert.deepEqual(view.visible.map(entry => entry.id), ids.slice(0, step));
+      assert.equal(view.revealed, Math.min(step, ids.length));
+      assert.equal(view.total, ids.length);
+      assert.equal(view.summary, step === end);
+      assert.equal(view.allRevealed, ids.length > 0 && step >= ids.length);
+      assert.equal(advanceSummitReveal(step, ids.length), Math.min(step + 1, end));
+    }
+    assert.deepEqual(summitRevealView(result, -1), summitRevealView(result, 0));
+    assert.deepEqual(summitRevealView(result, 99), summitRevealView(result, end));
+    assert.equal(advanceSummitReveal(99, ids.length), end);
+    assert.deepEqual(result.entries.map(entry => entry.id), ids);
+  }
+  assert.equal(advanceSummitReveal(-2, 3), 1);
+  assert.equal(advanceSummitReveal(1.9, 3), 2);
+});
+
+test("SummitResult component reveals each entry through its actual buttons before showing the summary", () => {
+  // Keep the controlled hook and unused scene dependencies local to this component.
+  const { Module } = require("node:module");
+  const file = require.resolve("../components/daily-game.tsx");
+  const panel = new Module(file, module);
+  const localRequire = Module.createRequire(file);
+  const hook = { value: 0, initialized: false };
+  const controlledUseState = (initial) => {
+    if (!hook.initialized) { hook.value = initial; hook.initialized = true; }
+    return [hook.value, (next) => { hook.value = typeof next === "function" ? next(hook.value) : next; }];
+  };
+  panel.require = (name) => {
+    if (name === "react") return { ...localRequire(name), useState: controlledUseState };
+    if (["./stage-timer", "./daily-mountain-scene", "./use-daily-run", "./daily-shell"].includes(name)) return {};
+    return localRequire(name);
+  };
+  panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, file);
+  const { SummitResult } = panel.exports;
+  assert.equal(typeof SummitResult, "function");
+
+  const expand = (node) => {
+    if (node === null || node === undefined || typeof node === "boolean") return null;
+    if (typeof node === "string" || typeof node === "number") return String(node);
+    if (Array.isArray(node)) return node.map(expand);
+    if (typeof node.type === "function") return expand(node.type(node.props));
+    return { type: node.type, props: { ...node.props, children: expand(node.props?.children) } };
+  };
+  const collectText = (node, out = []) => {
+    if (node === null || node === undefined) return out;
+    if (typeof node === "string") { out.push(node); return out; }
+    if (Array.isArray(node)) { node.forEach((child) => collectText(child, out)); return out; }
+    collectText(node.props.children, out);
+    return out;
+  };
+  const normalized = (node) => collectText(node).join(" ").replace(/\s+/g, " ").trim();
+  const collectButtons = (node, out = []) => {
+    if (node === null || node === undefined || typeof node === "string") return out;
+    if (Array.isArray(node)) { node.forEach((child) => collectButtons(child, out)); return out; }
+    if (node.type === "button") out.push(node);
+    collectButtons(node.props.children, out);
+    return out;
+  };
+  const collectLive = (node, out = []) => {
+    if (node === null || node === undefined || typeof node === "string") return out;
+    if (Array.isArray(node)) { node.forEach((child) => collectLive(child, out)); return out; }
+    if (node.props?.role === "status" || node.props?.["aria-live"] !== undefined) { out.push(node); return out; }
+    collectLive(node.props.children, out);
+    return out;
+  };
+  function renderSession(result, question) {
+    hook.value = 0;
+    hook.initialized = false;
+    const continueCalls = [];
+    const frames = [];
+    for (let guard = 0; guard < 10; guard += 1) {
+      const tree = expand(SummitResult({ result, question, onContinue: () => continueCalls.push(1) }));
+      const frame = {
+        text: normalized(tree),
+        live: collectLive(tree).map((region) => collectText(region).join("").replace(/\s+/g, " ").trim()),
+        buttons: collectButtons(tree).map((button) => ({ text: normalized(button), onClick: button.props.onClick })),
+      };
+      frames.push(frame);
+      if (frame.text.includes("Truth key")) break;
+      const advance = frame.buttons.find((button) => button.text === "Reveal next statement" || button.text === "Show result");
+      assert.notEqual(advance, undefined, `expected a reveal control, saw only: ${frame.buttons.map((b) => b.text).join(", ")}`);
+      advance.onClick();
+    }
+    return { frames, continueCalls };
+  }
+  const assertNoSummary = (frame) => {
+    assert.ok(!frame.text.includes("Stage cleared."), frame.text);
+    assert.ok(!frame.text.includes("ended the climb"), frame.text);
+    assert.ok(!frame.text.includes("Net score"), frame.text);
+    assert.ok(!frame.text.includes("Truth key"), frame.text);
+    assert.ok(!frame.buttons.some((button) => button.text === "Continue"), frame.text);
+  };
+  const question = mountain.stages.finalFive;
+
+  // Single selection: E is revealed individually first; the summary (with
+  // Continue) appears only after a separate Show result click.
+  const single = run();
+  openSummit(single);
+  draft(single, { kind: "finalFive", statements: ["E"] });
+  lock(single);
+  const singleSession = renderSession(single.state.result, question);
+  assert.equal(singleSession.frames.length, 3);
+  assert.deepEqual(singleSession.frames.map((frame) => frame.buttons.map((button) => button.text)),
+    [["Reveal next statement"], ["Show result"], ["Continue"]]);
+  assert.ok(singleSession.frames[0].text.includes("0 of 1 revealed"));
+  assert.ok(!singleSession.frames[0].text.includes("Camp E is open."));
+  assert.ok(singleSession.frames[1].text.includes("1 of 1 revealed"));
+  assert.ok(singleSession.frames[1].text.includes("Camp E is open."));
+  assert.ok(singleSession.frames[1].text.includes("Correct"));
+  assert.ok(singleSession.frames[1].text.includes("Camp E is logged as open."));
+  // One live region only: progress, then the newly revealed correct entry,
+  // then the failed qualification and net at the summary.
+  singleSession.frames.forEach((frame) => assert.equal(frame.live.length, 1));
+  assert.deepEqual(singleSession.frames.map((frame) => frame.live[0]), [
+    "0 of 1 revealed",
+    "1 of 1 revealed: Camp E is open. Correct",
+    "This stage ended the climb. Net score 1.",
+  ]);
+  singleSession.frames.slice(0, 2).forEach(assertNoSummary);
+  const singleSummary = singleSession.frames[2].text;
+  assert.ok(singleSummary.includes("ended the climb"));
+  assert.ok(singleSummary.includes("Earned altitude"));
+  assert.ok(singleSummary.includes("Net score 1"));
+  assert.ok(singleSummary.includes("Truth key"));
+  assert.ok(singleSummary.includes("Camp F is open.") && singleSummary.includes("False"));
+  singleSession.frames[2].buttons[0].onClick();
+  assert.equal(singleSession.continueCalls.length, 1);
+
+  // Multiple selections: F, the last entry, is revealed individually with a
+  // Show result control and no summary content on that frame.
+  const multiple = run();
+  openSummit(multiple);
+  draft(multiple, { kind: "finalFive", statements: ["E", "B", "F"] });
+  lock(multiple);
+  const multipleSession = renderSession(multiple.state.result, question);
+  assert.equal(multipleSession.frames.length, 5);
+  assert.deepEqual(multipleSession.frames.map((frame) => frame.buttons.map((button) => button.text)),
+    [["Reveal next statement"], ["Reveal next statement"], ["Reveal next statement"], ["Show result"], ["Continue"]]);
+  assert.ok(multipleSession.frames[0].text.includes("0 of 3 revealed"));
+  assert.ok(multipleSession.frames[1].text.includes("Camp E is open."));
+  assert.ok(!multipleSession.frames[1].text.includes("Camp B is open."));
+  assert.ok(multipleSession.frames[2].text.includes("Camp B is open."));
+  assert.ok(!multipleSession.frames[2].text.includes("Camp F is open."));
+  assert.ok(multipleSession.frames[3].text.includes("3 of 3 revealed"));
+  assert.ok(multipleSession.frames[3].text.includes("Camp F is open."));
+  assert.ok(multipleSession.frames[3].text.includes("Incorrect"));
+  assert.ok(multipleSession.frames[3].text.includes("Camp F is logged as closed."));
+  // Each live announcement names only the newest entry (correct, correct,
+  // then the separate last incorrect reveal); qualification and net are
+  // announced only in the summary frame, never as a repeated list.
+  multipleSession.frames.forEach((frame) => assert.equal(frame.live.length, 1));
+  assert.deepEqual(multipleSession.frames.map((frame) => frame.live[0]), [
+    "0 of 3 revealed",
+    "1 of 3 revealed: Camp E is open. Correct",
+    "2 of 3 revealed: Camp B is open. Correct",
+    "3 of 3 revealed: Camp F is open. Incorrect",
+    "This stage ended the climb. Net score 1.",
+  ]);
+  multipleSession.frames.slice(0, 4).forEach(assertNoSummary);
+  assert.ok(multipleSession.frames[4].text.includes("Net score 1"));
+  assert.ok(multipleSession.frames[4].text.includes("Truth key"));
+  multipleSession.frames[4].buttons[0].onClick();
+  assert.equal(multipleSession.continueCalls.length, 1);
+
+  // Successful summary: no qualification or net is announced while entries
+  // reveal; the summary frame announces Stage cleared with the perfect net.
+  const successful = run();
+  openSummit(successful);
+  draft(successful, { kind: "finalFive", statements: ["A", "B", "C", "D", "E"] });
+  lock(successful);
+  assert.equal(successful.state.result.passed, true);
+  const successfulSession = renderSession(successful.state.result, question);
+  assert.equal(successfulSession.frames.length, 7);
+  successfulSession.frames.forEach((frame) => assert.equal(frame.live.length, 1));
+  assert.deepEqual(successfulSession.frames.map((frame) => frame.live[0]), [
+    "0 of 5 revealed",
+    "1 of 5 revealed: Camp A is open. Correct",
+    "2 of 5 revealed: Camp B is open. Correct",
+    "3 of 5 revealed: Camp C is open. Correct",
+    "4 of 5 revealed: Camp D is open. Correct",
+    "5 of 5 revealed: Camp E is open. Correct",
+    "Stage cleared. Net score 5.",
+  ]);
+  successfulSession.frames.slice(0, 6).forEach(assertNoSummary);
+  assert.deepEqual(successfulSession.frames.at(-2).buttons.map((button) => button.text), ["Show result"]);
+  assert.deepEqual(successfulSession.frames.at(-1).buttons.map((button) => button.text), ["Continue"]);
+  assert.ok(successfulSession.frames.at(-1).text.includes("Stage cleared."));
+  assert.ok(successfulSession.frames.at(-1).text.includes("Net score 5"));
+  successfulSession.frames.at(-1).buttons[0].onClick();
+  assert.equal(successfulSession.continueCalls.length, 1);
+
+  // Restart from a journal-restored locked result replays the same frames.
+  const restored = restoreRun(JSON.stringify(multiple.saved.journal), multiple.engine);
+  const restarted = renderSession(restored.state.result, question);
+  assert.deepEqual(restarted.frames.map((frame) => frame.buttons.map((button) => button.text)),
+    multipleSession.frames.map((frame) => frame.buttons.map((button) => button.text)));
+  assert.ok(!restarted.frames[0].text.includes("Camp E is open."));
+  assert.ok(restarted.frames[3].text.includes("Camp F is logged as closed."));
+  assertNoSummary(restarted.frames[3]);
+  restarted.frames.forEach((frame) => assert.equal(frame.live.length, 1));
+  assert.deepEqual(restarted.frames.map((frame) => frame.live[0]),
+    multipleSession.frames.map((frame) => frame.live[0]));
+  assert.equal(restarted.frames[0].live[0], "0 of 3 revealed");
+  assert.equal(restarted.frames[3].live[0], "3 of 3 revealed: Camp F is open. Incorrect");
+  assert.equal(restarted.frames[4].live[0], "This stage ended the climb. Net score 1.");
+
+  // Empty timeout: the very first frame is already the summary.
+  const empty = run();
+  openSummit(empty);
+  empty.send({ type: "tick" }, 55_000);
+  assert.deepEqual(empty.state.result.entries, []);
+  const emptySession = renderSession(empty.state.result, question);
+  assert.equal(emptySession.frames.length, 1);
+  assert.deepEqual(emptySession.frames[0].buttons.map((button) => button.text), ["Continue"]);
+  assert.ok(emptySession.frames[0].text.includes("Time expired."));
+  assert.ok(emptySession.frames[0].text.includes("Net score 0"));
+  assert.ok(emptySession.frames[0].text.includes("Truth key"));
+  // The immediate summary still carries its live announcement.
+  assert.deepEqual(emptySession.frames[0].live, ["Time expired. This stage ended the climb. Net score 0."]);
+  emptySession.frames[0].buttons[0].onClick();
+  assert.equal(emptySession.continueCalls.length, 1);
+});
+
+test("successful Summit completion requests the reveal cinematic exactly once and repeated completion is idempotent", () => {
+  const attempt = run();
+  openSummit(attempt);
+  draft(attempt, { kind: "finalFive", statements: ["A", "B", "C", "D", "E"] });
+  const altitudeBefore = attempt.state.altitude;
+  assert.deepEqual(lock(attempt), ["stageResolved"]);
+  assert.equal(attempt.state.result.passed, true);
+  assert.equal(attempt.state.result.score, 5);
+  assert.equal(attempt.state.altitude, altitudeBefore);
+
+  assert.deepEqual(attempt.send({ type: "continue" }), ["revealRequested"]);
+  assert.equal(attempt.state.phase, "visual");
+  assert.equal(attempt.state.request.kind, "reveal");
+  const requestId = attempt.state.request.id;
+  assert.deepEqual(attempt.send({ type: "continue" }), []);
+  assert.deepEqual(lock(attempt), []);
+
+  assert.deepEqual(finishVisual(attempt), ["revealCompleted", "runSucceeded"]);
+  assert.equal(attempt.state.phase, "complete");
+  assert.equal(attempt.state.outcome, "succeeded");
+  assert.equal(attempt.state.altitude, altitudeBefore);
+  assert.equal(attempt.state.results.filter((result) => result.stage === "finalFive").length, 1);
+
+  assert.deepEqual(attempt.send({ type: "visualDone", id: requestId }), []);
+  assert.deepEqual(attempt.send({ type: "continue" }), []);
+  assert.deepEqual(attempt.send({ type: "tick" }, 1000), []);
+  assert.equal(attempt.state.outcome, "succeeded");
+  assert.equal(attempt.state.altitude, altitudeBefore);
+
+  const restored = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+  assert.deepEqual(restored.state, attempt.state);
+  assert.equal(restored.state.outcome, "succeeded");
 });

@@ -75,18 +75,51 @@ export function readRun(store: Store, engine: RunEngine): SavedRun | undefined {
   return raw === null ? emptyRun(engine) : restoreRun(raw, engine);
 }
 
+const submittedValues = (submission: Submission): readonly string[] =>
+  submission.kind === "impossible" ? submission.option === null ? [] : [submission.option]
+    : submission.kind === "recall" ? submission.guesses : submission.statements;
+
 export function applyRun(engine: RunEngine, saved: SavedRun, input: RunAction, now: number) {
   const at = Math.max(saved.journal.entries.at(-1)?.at ?? 0, now);
   const next = engine.dispatch(saved.state, input, at);
   if (next.state === saved.state) return { saved, events: next.events };
-  // Replace consecutive draft edits within one challenge with the latest full draft.
+  // Replace consecutive draft edits within one challenge with the latest full
+  // draft. If that draft is back to the value preceding the edited run, drop
+  // the run entirely: replaying a draft equal to the preceding draft would
+  // be a no-op entry and restoreRun rightly rejects no-op entries. The
+  // preceding value is found by replaying the journal before the run, since
+  // the run's first entry may itself have opened the stage from countdown
+  // (a draft dispatched exactly at opensAt): dropping it must keep an
+  // opening entry at the same time or replay would stall in countdown.
   const entries = saved.journal.entries;
   const previous = entries.at(-1)?.action;
   const replace = previous?.type === "draft" && input.type === "draft" && previous.challenge === input.challenge &&
     saved.state.phase === "active" && next.state.phase === "active";
+  let journalEntries: readonly Entry[] = [...entries, { at, action: input }];
+  if (replace && input.type === "draft") {
+    let start = entries.length;
+    while (start > 0) {
+      const action = entries[start - 1].action;
+      if (action.type !== "draft" || action.challenge !== input.challenge) break;
+      start -= 1;
+    }
+    let baselineState: RunState = initialRun;
+    for (const entry of entries.slice(0, start)) baselineState = engine.dispatch(baselineState, entry.action, entry.at).state;
+    const baselineValues = baselineState.phase === "active" && baselineState.challenge === input.challenge
+      ? submittedValues(baselineState.draft)
+      : baselineState.phase === "countdown" && baselineState.challenge === input.challenge ? [] : undefined;
+    if (baselineValues !== undefined && JSON.stringify(submittedValues(input.submission)) === JSON.stringify(baselineValues)) {
+      journalEntries = baselineState.phase === "countdown"
+        ? [...entries.slice(0, start), { at: entries[start].at,
+            action: engine.rules.base.interaction === "immediate" ? { type: "present" } as const : { type: "tick" } as const }]
+        : entries.slice(0, start);
+    } else {
+      journalEntries = [...entries.slice(0, start), { at, action: input }];
+    }
+  }
   const deadlines = absoluteDeadlines(engine, next.state, saved.journal.deadlines);
   return { saved: { state: next.state, journal: { ...saved.journal,
-    entries: [...(replace ? entries.slice(0, -1) : entries), { at, action: input }],
+    entries: journalEntries,
     ...(deadlines && { deadlines }) } }, events: next.events };
 }
 
