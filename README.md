@@ -11,7 +11,7 @@ npm ci
 npm run dev
 ```
 
-Open [Base Camp](http://localhost:3000/) to play the daily Impossible challenge. For repeatable review, use the [Impossible fixture](http://localhost:3000/dev/gameplay?mode=impossible), which keeps separate saved attempts by date. The [three-stage fixture](http://localhost:3000/dev/gameplay) and [Atmosphere Lab](http://localhost:3000/lab) remain available under `npm run dev`.
+Open [DailyPeak](http://localhost:3000/) for the official three-stage expedition (Base Camp → Ridge → Summit, universal timing, no mode selection). The committed publication manifest is intentionally empty during development, so `/` shows a resting/unavailable message until an operator publishes an approved edition (see `content/private-content.md`); previously saved Base Camp attempts resume on their original branch. For repeatable review, use the [Impossible fixture](http://localhost:3000/dev/gameplay?mode=impossible), which keeps separate saved attempts by date. The [three-stage fixture](http://localhost:3000/dev/gameplay) and [Atmosphere Lab](http://localhost:3000/lab) are development-only and return 404 in production. Answer keys for the released edition are readable in client code by design for this casual launch — there is no anti-cheat claim — while future/unpublished content stays server-side and is never bundled.
 
 Run `npm test` for gameplay regressions, `npm run typecheck` for the TypeScript check, or `npm run build` followed by `npm start` for a production preview.
 

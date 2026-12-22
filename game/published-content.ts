@@ -21,6 +21,12 @@ export function publicationWindow(now: Date): PublicationWindow {
   return { today, previousDay };
 }
 
+function lookupBlocked(diagnostics: readonly { severity: string; edition?: string }[], date: string): boolean {
+  return diagnostics.some((d) =>
+    d.severity === "error" &&
+    !(d.edition !== undefined && d.edition !== date && Boolean(puzzleDate(d.edition))));
+}
+
 function loadManifest(override?: unknown): unknown {
   if (override !== undefined) return override;
   try {
@@ -91,10 +97,7 @@ export function publishedEdition(date: string, now: Date, version?: string, mani
   const raw = loadManifest(manifestOverride);
   if (!Array.isArray(raw)) return null;
   const { diagnostics } = validateManifest(raw, { inventoryCheck: false });
-  const blocksLookup = diagnostics.some((d) =>
-    d.severity === "error" &&
-    !(d.edition !== undefined && d.edition !== date && Boolean(puzzleDate(d.edition))));
-  if (blocksLookup) return null;
+  if (lookupBlocked(diagnostics, date)) return null;
   const eligible: Edition[] = [];
   for (const input of raw) {
     const { edition } = decodeEdition(input);
@@ -108,4 +111,31 @@ export function publishedEdition(date: string, now: Date, version?: string, mani
   }
   const currents = eligible.filter((e) => e.current);
   return currents.length === 1 ? toMountain(currents[0]) : null;
+}
+
+/**
+ * Versions of every eligible released edition for a date inside the
+ * publication window, oldest approval first. Used by the server page to
+ * build the bounded today/yesterday payload so a pinned older version can
+ * be restored after supersession. Returns [] when the date is out of
+ * window or blocked by the same manifest diagnostics as publishedEdition.
+ */
+export function releasedVersions(date: string, now: Date, manifestOverride?: unknown): string[] {
+  if (!puzzleDate(date)) return [];
+  const { today, previousDay } = publicationWindow(now);
+  if (date !== today && date !== previousDay) return [];
+  const raw = loadManifest(manifestOverride);
+  if (!Array.isArray(raw)) return [];
+  const { diagnostics } = validateManifest(raw, { inventoryCheck: false });
+  if (lookupBlocked(diagnostics, date)) return [];
+  const versions = new Map<string, string>();
+  for (const input of raw) {
+    const { edition } = decodeEdition(input);
+    if (!edition || edition.date !== date || edition.status !== "approved" || edition.reserve) continue;
+    if (validateEdition(edition).some((d) => d.severity === "error")) continue;
+    versions.set(edition.version, edition.approvedAt ?? "");
+  }
+  return [...versions.entries()]
+    .sort((a, b) => a[1].localeCompare(b[1]) || a[0].localeCompare(b[0]))
+    .map(([version]) => version);
 }

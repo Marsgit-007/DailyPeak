@@ -16,7 +16,7 @@ const classificationText: Record<ImpossibleClass, string> = {
   correct: "Correct", plausibleWrong: "Plausible wrong", impossible: "Impossible",
 };
 
-function AnswerReveal({ question, result }: { question: Impossible; result: StageResult }) {
+export function AnswerReveal({ question, result }: { question: Impossible; result: StageResult }) {
   const selection = result.submission.kind === "impossible" ? result.submission.option : null;
   const correct = result.entries[0]?.classification === "correct";
   return <>
@@ -38,7 +38,11 @@ function AnswerReveal({ question, result }: { question: Impossible; result: Stag
   </>;
 }
 
-export function BaseCampGame({ mountain }: { mountain: BaseCampMountain }) {
+export function BaseCampGame({ mountain, startGuard, onStartBlocked }: {
+  mountain: BaseCampMountain;
+  startGuard?: () => boolean;
+  onStartBlocked?: () => void;
+}) {
   const engine = useMemo(() => baseCampEngine(mountain), [mountain]);
   const { state, status, send, now, recover } = useDailyRun(engine);
   const [mode, setMode] = useState<Mode>("standard");
@@ -71,7 +75,10 @@ export function BaseCampGame({ mountain }: { mountain: BaseCampMountain }) {
         <option value="standard">Standard · {baseCampRules.timeMs.standard.impossible / 1000} s</option>
         <option value="extended">Accessibility · {baseCampRules.timeMs.extended.impossible / 1000} s</option>
       </select></label>
-      <button type="button" className="daily-primary" disabled={status === "loading"} onClick={() => send({ type: "start", mode })}>Begin</button>
+      <button type="button" className="daily-primary" disabled={status === "loading"} onClick={() => {
+        if (startGuard && !startGuard()) { onStartBlocked?.(); return; }
+        void send({ type: "start", mode });
+      }}>Begin</button>
     </ScenePanel>;
   } else if (state.phase === "category" && state.stage === "impossible") {
     panel = <ScenePanel stage="impossible" title="Choose your trail" focus>

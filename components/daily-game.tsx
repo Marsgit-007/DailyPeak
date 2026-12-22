@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { challenges, normaliseAnswer, type Challenge, type DailyMountain } from "../game/daily";
+import { challenges, normaliseAnswer, type Challenge, type DailyMountain, type Impossible } from "../game/daily";
 import { fixtureRules, fixtureValidator } from "../game/fixture";
 import { createRunEngine, type Mode, type RunEngine, type StageResult, type Submission } from "../game/run";
 import { runSummary, type CompleteRunState, type RunSummaryRow } from "../game/run-summary";
@@ -10,6 +10,7 @@ import { Timer } from "./stage-timer";
 import { DailyMountainScene } from "./daily-mountain-scene";
 import { useDailyRun, type OperationOutcome } from "./use-daily-run";
 import { DailyShell, ScenePanel } from "./daily-shell";
+import { AnswerReveal } from "./base-camp-game";
 import type { DraftOperation } from "./use-daily-run";
 import type { RidgeRow } from "../game/storage";
 import { metres } from "../environment/vertical-traversal";
@@ -326,12 +327,48 @@ export function FixtureRecap({ state }: { state: CompleteRunState }) {
   </>;
 }
 
+// Immediate Base Camp (production rules): one engine `answer` action per
+// activation, captured synchronously; pending is reported separately and a
+// lock is only ever announced through the resolved result after acceptance.
+function ImmediateAnswerPanel({ question, onAnswer }: {
+  question: Impossible;
+  onAnswer: (option: string) => Promise<OperationOutcome>;
+}) {
+  const [pending, setPending] = useState<string>();
+  const [notice, setNotice] = useState("");
+  const captured = useRef(false);
+  return <>
+    <div className="daily-choices" role="group" aria-label="Answer options">
+      {question.options.map((option) => <button key={option.id} type="button" disabled={pending !== undefined}
+        onClick={() => {
+          if (captured.current) return;
+          captured.current = true;
+          setPending(option.id);
+          setNotice("");
+          void onAnswer(option.id).then((outcome) => {
+            if (outcome !== "accepted") {
+              captured.current = false;
+              setPending(undefined);
+              setNotice("That answer was not saved. Please review the question and try again.");
+            }
+          });
+        }}>{option.text}</button>)}
+    </div>
+    {pending && <p role="status">Sending answer…</p>}
+    {notice && <p className="daily-notice" role="status">{notice}</p>}
+  </>;
+}
+
 export function DailyFixtureGame({ mountain }: { mountain: DailyMountain }) {
   const engine = useMemo(() => createRunEngine(mountain, fixtureRules, fixtureValidator), [mountain]);
   return <DailyGame engine={engine} />;
 }
 
-export function DailyGame({ engine }: { engine: RunEngine }) {
+export function DailyGame({ engine, startGuard, onStartBlocked }: {
+  engine: RunEngine;
+  startGuard?: () => boolean;
+  onStartBlocked?: () => void;
+}) {
   const { mountain, rules } = engine;
   const fixture = mountain.publication === "fixture";
   const { state, status, send, now, declined, rows, draftRev, pending, recover } = useDailyRun(engine);
@@ -355,10 +392,13 @@ export function DailyGame({ engine }: { engine: RunEngine }) {
   </ScenePanel>;
   else if (state.phase === "intro") panel = <ScenePanel stage="impossible" title="A mountain awaits">
     <p>{fixture ? "Take Snowball from Base Camp to the top of today’s fixture." : "Set out with Snowball from Base Camp."}</p>
-    <label className="daily-mode">Timing mode <select value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
+    {fixture && <label className="daily-mode">Timing mode <select value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
       <option value="standard">Standard</option><option value="extended">Extended</option><option value="untimed">Untimed</option>
-    </select></label>
-    <button className="daily-primary" type="button" disabled={status === "loading"} onClick={() => { void send({ type: "start", mode }); }}>Begin</button>
+    </select></label>}
+    <button className="daily-primary" type="button" disabled={status === "loading"} onClick={() => {
+      if (startGuard && !startGuard()) { onStartBlocked?.(); return; }
+      void send({ type: "start", mode: fixture ? mode : "standard" });
+    }}>Begin</button>
   </ScenePanel>;
   else if (state.phase === "category") panel = <ScenePanel stage={state.stage} title="Choose your trail" focus>
     <div className="daily-choices">{challenges(mountain, state.stage).map((q) => <button key={q.id} type="button"
@@ -366,6 +406,11 @@ export function DailyGame({ engine }: { engine: RunEngine }) {
   </ScenePanel>;
   else if (state.phase === "countdown") panel = <ScenePanel stage={state.stage} title="Get ready" focus>
     <Timer key={state.opensAt} deadline={state.opensAt} now={now} countdown />
+  </ScenePanel>;
+  else if (state.phase === "active" && challenge?.kind === "impossible" && rules.base.interaction === "immediate") panel = <ScenePanel stage={state.stage} title={challenge.prompt} focus
+    meta={<Timer key={state.deadline} deadline={state.deadline} now={now} />}>
+    <ImmediateAnswerPanel key={state.challenge} question={challenge}
+      onAnswer={(option) => send({ type: "answer", challenge: challenge.id, option })} />
   </ScenePanel>;
   else if (state.phase === "active" && challenge) panel = <ScenePanel stage={state.stage} title={challenge.prompt} focus
     meta={<Timer key={state.deadline} deadline={state.deadline} now={now} />}>
@@ -380,7 +425,9 @@ export function DailyGame({ engine }: { engine: RunEngine }) {
       ? <SummitResult key={`${state.result.challenge}-${state.result.lockedAt}`} result={state.result}
           question={engine.get(state.result.stage, state.result.challenge)!} onContinue={() => { void send({ type: "continue" }); }} />
       : <>
-            <Result result={state.result} question={engine.get(state.result.stage, state.result.challenge)} />
+            {rules.base.interaction === "immediate" && state.result.stage === "impossible"
+              ? <AnswerReveal question={engine.get(state.result.stage, state.result.challenge) as Impossible} result={state.result} />
+              : <Result result={state.result} question={engine.get(state.result.stage, state.result.challenge)} />}
             <button className="daily-primary" type="button" onClick={() => { void send({ type: "continue" }); }}>Continue</button>
           </>}
   </ScenePanel>;
@@ -392,6 +439,8 @@ export function DailyGame({ engine }: { engine: RunEngine }) {
     onClick={() => setSkip(state.request.id)}>{state.request.kind === "reveal" ? "Skip reveal" : "Skip ascent"}</button>;
   else if (state.phase === "complete") panel = <ScenePanel stage={state.results.at(-1)?.stage ?? "impossible"}
     title={succeeded ? "Summit reached" : state.outcome === "abandoned" ? "Attempt expired" : "Climb complete"} focus>
+    {!fixture && state.outcome === "failed" && state.results.at(-1)?.stage === "impossible" &&
+      <AnswerReveal question={engine.get("impossible", state.results.at(-1)!.challenge) as Impossible} result={state.results.at(-1)!} />}
     <p>Earned altitude {metres(state.altitude)} · fictional metres</p>
     {fixture && <FixtureRecap state={state} />}
   </ScenePanel>;

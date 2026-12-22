@@ -38,6 +38,15 @@ test("player browser two-tab transaction flow at compact height", async (t) => {
     const context = await browser.newContext({ viewport: { width: 320, height: 394 } });
     const page = await context.newPage();
     const other = await context.newPage();
+    // Official route with the committed empty manifest: safe unavailability,
+    // never fixture substitution (skipped only if a developer populated the
+    // local manifest with approved editions).
+    const fs = require("node:fs");
+    const manifest = JSON.parse(fs.readFileSync(require.resolve("../content/published-editions.json"), "utf8"));
+    if (Array.isArray(manifest) && manifest.length === 0) {
+      await page.goto("http://127.0.0.1:4388/");
+      await page.locator(".daily-panel").filter({ hasText: "temporarily unavailable" }).waitFor({ state: "visible", timeout: 15_000 });
+    }
     await page.goto("http://127.0.0.1:4388/dev/gameplay?date=2026-12-20");
     // The development fixture form and the startup/Skip controls are
     // required here: none of them may be silently swallowed.

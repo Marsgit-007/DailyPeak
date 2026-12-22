@@ -1140,7 +1140,7 @@ test("SummitResult component reveals each entry through its actual buttons befor
   };
   panel.require = (name) => {
     if (name === "react") return { ...localRequire(name), useState: controlledUseState };
-    if (["./stage-timer", "./daily-mountain-scene", "./use-daily-run", "./daily-shell"].includes(name)) return {};
+    if (["./stage-timer", "./daily-mountain-scene", "./use-daily-run", "./daily-shell", "./base-camp-game"].includes(name)) return {};
     return localRequire(name);
   };
   panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
@@ -1382,7 +1382,7 @@ function loadFixtureRecap() {
   const panel = new Module(file, module);
   const localRequire = Module.createRequire(file);
   panel.require = (name) =>
-    ["./stage-timer", "./daily-mountain-scene", "./use-daily-run", "./daily-shell"].includes(name)
+    ["./stage-timer", "./daily-mountain-scene", "./use-daily-run", "./daily-shell", "./base-camp-game"].includes(name)
       ? {} : localRequire(name);
   panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
@@ -1751,7 +1751,7 @@ function playerTestHarness() {
       },
       useRef(initial) { return refs[ref++] ??= { current: initial }; },
     };
-    return [ "./stage-timer", "./daily-mountain-scene", "./use-daily-run", "./daily-shell" ].includes(name) ? {} : load(name);
+    return [ "./stage-timer", "./daily-mountain-scene", "./use-daily-run", "./daily-shell", "./base-camp-game" ].includes(name) ? {} : load(name);
   };
   panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
@@ -3583,6 +3583,324 @@ test("manifest-wide blocking errors prevent runtime publication, unrelated-date 
   const recoveryManifest = [yesterdayPrev, yesterdayCurrentCopy];
   assert.equal(publishedEdition("2030-06-14", now, undefined, recoveryManifest).version, "1.0.1");
   assert.equal(publishedEdition("2030-06-14", now, "1.0.0", recoveryManifest).version, "1.0.0");
+});
+
+test("official entry selection resolves previous, current, legacy and pinned-version runs", () => {
+  const { Module } = require("node:module");
+  const { baseCampMountain } = require("../game/base-camp-content.ts");
+  const { baseCampEngine } = require("../game/base-camp.ts");
+  const file = require.resolve("../components/official-daily-entry.tsx");
+  const panel = new Module(file, module);
+  const load = Module.createRequire(file);
+  panel.require = (name) =>
+    ["./daily-game", "./base-camp-game", "./daily-shell"].includes(name) ? {} : load(name);
+  panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, file);
+  const { selectOfficialEntry } = panel.exports;
+  assert.equal(typeof selectOfficialEntry, "function");
+
+  const todayMountain = syntheticMountain();
+  const yesterdayIdentity = dailyIdentity(new Date("2026-12-19T00:00:00.000Z"));
+  const yesterdayMountain = { ...syntheticMountain(), ...yesterdayIdentity };
+  const v1Mountain = { ...todayMountain, version: "synthetic-v1" };
+  const v2Mountain = { ...todayMountain, version: "synthetic-v2" };
+  const legacyToday = baseCampMountain(new Date("2026-12-20T00:00:00.000Z"));
+  const legacyYesterday = baseCampMountain(new Date("2026-12-19T00:00:00.000Z"));
+  const payload = (todayList, yesterdayList) => ({
+    today: todayList, yesterday: yesterdayList,
+    legacyToday, legacyYesterday,
+  });
+  const prodPayload = (mountain, current = true) => ({ mountain, current });
+  const applySeq = (engine, steps) => {
+    let saved = emptyRun(engine);
+    for (const [at, make] of steps) {
+      const action = typeof make === "function" ? make(saved) : make;
+      saved = applyRun(engine, saved, action, at).saved;
+    }
+    return saved;
+  };
+  const storeWith = (entries) => {
+    const map = new Map(entries);
+    return (key) => map.get(key) ?? null;
+  };
+  const prodSteps = (engine, startAt, { answer = true, ridge = true, draft = null } = {}) => {
+    const steps = [
+      [startAt, { type: "start", mode: "standard" }],
+      [startAt, { type: "choose", challenge: "synth-base-a" }],
+      [startAt + 3000, { type: "present" }],
+    ];
+    if (answer) {
+      steps.push([startAt + 3000, { type: "answer", challenge: "synth-base-a", option: "a-correct" }]);
+      steps.push([startAt + 3000, { type: "continue" }]);
+      steps.push([startAt + 3000, (s) => ({ type: "visualDone", id: s.state.request.id })]);
+    }
+    if (ridge) {
+      steps.push([startAt + 3000, { type: "choose", challenge: "synth-ridge-a" }]);
+      steps.push([startAt + 6000, { type: "tick" }]);
+      if (draft) steps.push([startAt + 6000, { type: "draft", challenge: "synth-ridge-a", submission: { kind: "recall", guesses: draft } }]);
+    }
+    void engine;
+    return steps;
+  };
+
+  // No journals: fresh current today edition.
+  let selection = selectOfficialEntry(
+    payload([prodPayload(v2Mountain), prodPayload(v1Mountain, false)], [prodPayload(yesterdayMountain)]),
+    storeWith([]), Date.parse("2026-12-20T08:00:00.000Z"));
+  assert.deepEqual([selection.kind, selection.mountain.version, selection.resumed], ["production", "synthetic-v2", false]);
+
+  // Still-valid previous run (Ridge resolved-failed presentation, overall
+  // window still open) wins over today.
+  const yEngine = productionEngine(yesterdayMountain);
+  const yStart = Date.parse("2026-12-19T23:55:00.000Z");
+  const ySaved = applySeq(yEngine, [...prodSteps(yEngine, yStart),
+    [yStart + 66_000, { type: "tick" }]]);
+  assert.equal(ySaved.state.phase, "resolved");
+  selection = selectOfficialEntry(
+    payload([prodPayload(todayMountain)], [prodPayload(yesterdayMountain)]),
+    storeWith([[runKey(yEngine), JSON.stringify(ySaved.journal)]]),
+    Date.parse("2026-12-20T00:05:00.000Z"));
+  assert.deepEqual([selection.kind, selection.mountain.date, selection.resumed], ["production", "2026-12-19", true]);
+
+  // Previous run whose preview tick expires the window (passing Ridge draft
+  // would advance) is complete/abandoned, so today is selected.
+  const ySavedPassing = applySeq(yEngine, prodSteps(yEngine, yStart,
+    { draft: ["North1", "North2", "North3", "North4", "North5"] }));
+  selection = selectOfficialEntry(
+    payload([prodPayload(todayMountain)], [prodPayload(yesterdayMountain)]),
+    storeWith([[runKey(yEngine), JSON.stringify(ySavedPassing.journal)]]),
+    yStart + 903_000 + 3000);
+  assert.deepEqual([selection.kind, selection.mountain.date], ["production", "2026-12-20"]);
+
+  // Pinned older today version wins over the current payload version.
+  const v1Engine = productionEngine(v1Mountain);
+  const tStart = Date.parse("2026-12-20T07:00:00.000Z");
+  const v1Saved = applySeq(v1Engine, prodSteps(v1Engine, tStart, { ridge: false }));
+  selection = selectOfficialEntry(
+    payload([prodPayload(v2Mountain), prodPayload(v1Mountain, false)], []),
+    storeWith([[runKey(v1Engine), JSON.stringify(v1Saved.journal)]]),
+    tStart + 60_000);
+  assert.deepEqual([selection.kind, selection.mountain.version, selection.resumed], ["production", "synthetic-v1", true]);
+
+  // Legacy Base today run is selected on the legacy branch.
+  const legacyEngine = baseCampEngine(legacyToday);
+  const legacyQuestion = legacyToday.stages.impossible[0];
+  const legacyCorrect = legacyQuestion.options.find((o) => o.classification === "correct").id;
+  const legacySaved = applySeq(legacyEngine, [
+    [tStart, { type: "start", mode: "standard" }],
+    [tStart, { type: "choose", challenge: legacyQuestion.id }],
+    [tStart + 3000, { type: "present" }],
+  ]);
+  assert.equal(legacySaved.state.phase, "active");
+  selection = selectOfficialEntry(
+    payload([prodPayload(todayMountain)], []),
+    storeWith([[runKey(legacyEngine), JSON.stringify(legacySaved.journal)]]),
+    tStart + 5000);
+  assert.deepEqual([selection.kind, selection.resumed], ["legacy", true]);
+  assert.equal(selection.mountain.stages.impossible[0].options.find((o) => o.id === legacyCorrect).classification, "correct");
+
+  // Legacy yesterday still in category phase (valid) beats a fresh today.
+  const yLegacyEngine = baseCampEngine(legacyYesterday);
+  const yLegacyQuestion = legacyYesterday.stages.impossible[0];
+  const yLegacyCorrect = yLegacyQuestion.options.find((o) => o.classification === "correct").id;
+  const yLegacySaved = applySeq(yLegacyEngine, [
+    [yStart, { type: "start", mode: "standard" }],
+    [yStart, { type: "choose", challenge: yLegacyQuestion.id }],
+    [yStart + 3000, { type: "present" }],
+    [yStart + 3000, { type: "answer", challenge: yLegacyQuestion.id, option: yLegacyCorrect }],
+    [yStart + 3000, { type: "continue" }],
+    [yStart + 3000, (s) => ({ type: "visualDone", id: s.state.request.id })],
+  ]);
+  assert.equal(yLegacySaved.state.phase, "category");
+  selection = selectOfficialEntry(
+    payload([prodPayload(todayMountain)], []),
+    storeWith([[runKey(yLegacyEngine), JSON.stringify(yLegacySaved.journal)]]),
+    Date.parse("2026-12-20T00:05:00.000Z"));
+  assert.deepEqual([selection.kind, selection.mountain.date, selection.resumed], ["legacy", "2026-12-19", true]);
+
+  // Incompatible today journal: selection stays on today's production
+  // engine (its incompatible panel surfaces) instead of spawning fresh.
+  const todayEngine = productionEngine(todayMountain);
+  selection = selectOfficialEntry(
+    payload([prodPayload(todayMountain)], []),
+    storeWith([[runKey(todayEngine), "{broken"]]),
+    tStart + 5000);
+  assert.deepEqual([selection.kind, selection.mountain.version], ["production", todayMountain.version]);
+
+  // No eligible edition and no run: explicit unavailable selection.
+  selection = selectOfficialEntry(payload([], []), storeWith([]), tStart);
+  assert.equal(selection.kind, "unavailable");
+});
+
+test("production engine plays all four Base/Ridge route combinations on a synthetic Mountain", () => {
+  const mountain = syntheticMountain();
+  for (const baseQuestion of mountain.stages.impossible) {
+    for (const ridgeQuestion of mountain.stages.recall) {
+      const attempt = prodAttempt(mountain);
+      attempt.send({ type: "start", mode: "standard" });
+      attempt.send({ type: "choose", challenge: baseQuestion.id });
+      attempt.send({ type: "present" }, 3000);
+      const correctOption = baseQuestion.options.find((o) => o.classification === "correct");
+      assert.equal(attempt.state.phase, "active");
+      attempt.send({ type: "answer", challenge: baseQuestion.id, option: correctOption.id });
+      assert.equal(attempt.state.result.passed, true);
+      attempt.send({ type: "continue" });
+      finishVisual(attempt);
+      attempt.send({ type: "choose", challenge: ridgeQuestion.id });
+      attempt.send({ type: "tick" }, 3000);
+      draft(attempt, { kind: "recall", guesses: ridgeQuestion.answers.slice(0, 5).map((a) => a.text) });
+      lock(attempt);
+      assert.equal(attempt.state.result.passed, true, `${baseQuestion.id}/${ridgeQuestion.id}`);
+      assert.equal(attempt.state.altitude, 3800);
+    }
+  }
+});
+
+test("official entry never falls back to a historical version and switch eligibility tracks attempt state", () => {
+  const { Module } = require("node:module");
+  const { baseCampMountain } = require("../game/base-camp-content.ts");
+  const file = require.resolve("../components/official-daily-entry.tsx");
+  const panel = new Module(file, module);
+  const load = Module.createRequire(file);
+  panel.require = (name) =>
+    ["./daily-game", "./base-camp-game", "./daily-shell"].includes(name) ? {} : load(name);
+  panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, file);
+  const { selectOfficialEntry, eligibleToSwitch } = panel.exports;
+  assert.equal(typeof eligibleToSwitch, "function");
+
+  const todayMountain = syntheticMountain();
+  const yesterdayMountain = { ...syntheticMountain(), ...dailyIdentity(new Date("2026-12-19T00:00:00.000Z")) };
+  const v1Mountain = { ...todayMountain, version: "synthetic-v1" };
+  const v2Mountain = { ...todayMountain, version: "synthetic-v2" };
+  const legacyToday = baseCampMountain(new Date("2026-12-20T00:00:00.000Z"));
+  const legacyYesterday = baseCampMountain(new Date("2026-12-19T00:00:00.000Z"));
+  const payload = (todayList, yesterdayList) => ({ today: todayList, yesterday: yesterdayList, legacyToday, legacyYesterday });
+  const applySeq = (engine, steps) => {
+    let saved = emptyRun(engine);
+    for (const [at, make] of steps) saved = applyRun(engine, saved, typeof make === "function" ? make(saved) : make, at).saved;
+    return saved;
+  };
+  const storeWith = (entries) => { const map = new Map(entries); return (key) => map.get(key) ?? null; };
+  const baseSteps = (startAt) => [
+    [startAt, { type: "start", mode: "standard" }],
+    [startAt, { type: "choose", challenge: "synth-base-a" }],
+    [startAt + 3000, { type: "present" }],
+  ];
+
+  // Historical versions present, none current, no saved attempt: unavailable
+  // (the last historical version is never a fresh-attempt fallback).
+  let selection = selectOfficialEntry(
+    payload([{ mountain: v1Mountain, current: false }], []), storeWith([]),
+    Date.parse("2026-12-20T08:00:00.000Z"));
+  assert.equal(selection.kind, "unavailable");
+
+  // Historical version with a compatible pinned attempt still resumes it.
+  const v1Engine = productionEngine(v1Mountain);
+  const tStart = Date.parse("2026-12-20T07:00:00.000Z");
+  const v1Saved = applySeq(v1Engine, baseSteps(tStart));
+  selection = selectOfficialEntry(
+    payload([{ mountain: v1Mountain, current: false }], []),
+    storeWith([[runKey(v1Engine), JSON.stringify(v1Saved.journal)]]), tStart + 5000);
+  assert.deepEqual([selection.kind, selection.mountain.version, selection.resumed], ["production", "synthetic-v1", true]);
+
+  // Missing pinned version (journal from a version absent from the payload):
+  // selection stays on today's current production engine so the existing
+  // incompatible-attempt panel surfaces on the original key.
+  const v0Engine = productionEngine({ ...todayMountain, version: "synthetic-v0" });
+  const v0Saved = applySeq(v0Engine, baseSteps(tStart));
+  selection = selectOfficialEntry(
+    payload([{ mountain: v2Mountain, current: true }], []),
+    storeWith([[runKey(v0Engine), JSON.stringify(v0Saved.journal)]]), tStart + 5000);
+  assert.deepEqual([selection.kind, selection.mountain.version], ["production", "synthetic-v2"]);
+
+  // Previous-day recovery works even when today's edition is unavailable.
+  const yEngine = productionEngine(yesterdayMountain);
+  const yStart = Date.parse("2026-12-19T23:55:00.000Z");
+  const ySaved = applySeq(yEngine, [
+    ...baseSteps(yStart),
+    [yStart + 3000, { type: "answer", challenge: "synth-base-a", option: "a-correct" }],
+    [yStart + 3000, { type: "continue" }],
+    [yStart + 3000, (s) => ({ type: "visualDone", id: s.state.request.id })],
+    [yStart + 3000, { type: "choose", challenge: "synth-ridge-a" }],
+    [yStart + 6000, { type: "tick" }],
+  ]);
+  selection = selectOfficialEntry(
+    payload([], [{ mountain: yesterdayMountain, current: true }]),
+    storeWith([[runKey(yEngine), JSON.stringify(ySaved.journal)]]),
+    yStart + 60_000);
+  assert.deepEqual([selection.kind, selection.mountain.date, selection.resumed], ["production", "2026-12-19", true]);
+
+  // Switch eligibility follows the live journal preview, in both directions.
+  const activeSelection = { kind: "production", mountain: yesterdayMountain, resumed: true };
+  const activeRaw = storeWith([[runKey(yEngine), JSON.stringify(ySaved.journal)]]);
+  const completedSaved = applySeq(yEngine, [
+    ...baseSteps(yStart),
+    [yStart + 3000, { type: "answer", challenge: "synth-base-a", option: "a-correct" }],
+    [yStart + 3000, { type: "continue" }],
+    [yStart + 3000, (s) => ({ type: "visualDone", id: s.state.request.id })],
+    [yStart + 3000, { type: "choose", challenge: "synth-ridge-a" }],
+    [yStart + 6000, { type: "tick" }],
+    [yStart + 6000, { type: "lock", challenge: "synth-ridge-a" }],
+    [yStart + 6000, { type: "continue" }],
+  ]);
+  assert.equal(completedSaved.state.phase, "complete");
+  const completedRaw = storeWith([[runKey(yEngine), JSON.stringify(completedSaved.journal)]]);
+  assert.equal(eligibleToSwitch(activeSelection, completedRaw, yStart + 900_000 + 60_000), true,
+    "terminally complete preview becomes eligible after midnight");
+  assert.equal(eligibleToSwitch(activeSelection, activeRaw, yStart + 900_000 + 60_000), false,
+    "settled-but-unfinished presentation stays with its own edition");
+  assert.equal(eligibleToSwitch(activeSelection, activeRaw, yStart + 30_000), false,
+    "same-day active attempt is never eligible");
+  assert.equal(eligibleToSwitch(activeSelection, storeWith([]), yStart + 900_000 + 60_000), true,
+    "never-started attempt is idle-eligible");
+  assert.equal(eligibleToSwitch(activeSelection, storeWith([[runKey(yEngine), "{broken"]]), yStart + 900_000 + 60_000), false,
+    "incompatible attempt is never eligible");
+  assert.equal(eligibleToSwitch({ kind: "unavailable" }, storeWith([]), yStart + 900_000), true);
+});
+
+test("official start guard blocks idle stale-day starts and fails closed on storage errors", () => {
+  const { Module } = require("node:module");
+  const { baseCampMountain } = require("../game/base-camp-content.ts");
+  const file = require.resolve("../components/official-daily-entry.tsx");
+  const panel = new Module(file, module);
+  const load = Module.createRequire(file);
+  panel.require = (name) =>
+    ["./daily-game", "./base-camp-game", "./daily-shell"].includes(name) ? {} : load(name);
+  panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, file);
+  const { canStartAttempt, eligibleToSwitch } = panel.exports;
+  assert.equal(typeof canStartAttempt, "function");
+
+  const yesterdayMountain = { ...syntheticMountain(), ...dailyIdentity(new Date("2026-12-19T00:00:00.000Z")) };
+  const selection = { kind: "production", mountain: yesterdayMountain, resumed: false };
+  const yEngine = productionEngine(yesterdayMountain);
+  const key = runKey(yEngine);
+  const yStart = Date.parse("2026-12-19T23:55:00.000Z");
+  const startedSaved = applyRun(yEngine, emptyRun(yEngine), { type: "start", mode: "standard" }, yStart).saved;
+  const startedRaw = storeWithEntry(key, JSON.stringify(startedSaved.journal));
+  function storeWithEntry(k, v) { return (lookup) => lookup === k ? v : null; }
+  const noJournal = () => null;
+  const throwing = () => { throw new Error("storage unavailable"); };
+
+  // Idle previous-day edition, estimated date moved forward: blocked.
+  assert.equal(canStartAttempt(selection, noJournal, yStart + 400_000), false);
+  // Already-started previous-day attempt keeps its original edition.
+  assert.equal(canStartAttempt(selection, startedRaw, yStart + 400_000), true);
+  // Same-day and backward-clock cases are never treated as a new day.
+  assert.equal(canStartAttempt(selection, noJournal, yStart + 60_000), true);
+  assert.equal(canStartAttempt(selection, noJournal, yStart - 86_400_000), true);
+  // Incompatible and throwing storage fail closed in the forward direction.
+  assert.equal(canStartAttempt(selection, () => "{broken", yStart + 400_000), false);
+  assert.equal(canStartAttempt(selection, throwing, yStart + 400_000), false);
+  assert.equal(canStartAttempt({ kind: "unavailable" }, noJournal, yStart + 400_000), false);
+  assert.equal(canStartAttempt(null, noJournal, yStart + 400_000), false);
+  // Switch eligibility is forward-only in both directions.
+  assert.equal(eligibleToSwitch(selection, noJournal, yStart - 86_400_000), false);
+  assert.equal(eligibleToSwitch(selection, noJournal, yStart + 400_000), true);
 });
 
 test("stale queued load and tick callbacks do not write after cleanup, submitted edits still complete", () => {
