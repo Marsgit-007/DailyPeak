@@ -1,0 +1,740 @@
+[
+  {
+    "date": "2030-01-01",
+    "version": "1.0.0",
+    "rulesVersion": "production-1",
+    "status": "draft",
+    "approvedAt": null,
+    "approvedBy": null,
+    "current": false,
+    "reserve": false,
+    "difficultyBand": "general",
+    "stages": {
+      "impossible": [
+        {
+          "id": "ed-base-a",
+          "kind": "impossible",
+          "category": "Geography",
+          "prompt": "A traveller crosses from the capital of France into Belgium by road. Which city is the capital of France?",
+          "sources": [
+            {
+              "label": "Geography reference",
+              "url": "https://www.example.com/geography",
+              "snapshot": "2026-01-01",
+              "accessedAt": "2026-01-15",
+              "publishedAt": "2025-06-01"
+            }
+          ],
+          "options": [
+            {
+              "id": "ed-base-a-correct",
+              "text": "Paris",
+              "classification": "correct",
+              "explanation": "Paris is the capital of France."
+            },
+            {
+              "id": "ed-base-a-plausible",
+              "text": "Brussels",
+              "classification": "plausibleWrong",
+              "explanation": "Brussels is the capital of Belgium, not France."
+            },
+            {
+              "id": "ed-base-a-impossible",
+              "text": "The Moon",
+              "classification": "impossible",
+              "explanation": "The Moon is a natural satellite and cannot be a national capital."
+            }
+          ]
+        },
+        {
+          "id": "ed-base-b",
+          "kind": "impossible",
+          "category": "Science",
+          "prompt": "Water at sea level boils at a lower temperature on a high mountain. Why?",
+          "sources": [
+            {
+              "label": "Science reference",
+              "url": "https://www.example.com/science",
+              "snapshot": "2026-01-01",
+              "accessedAt": "2026-01-15",
+              "publishedAt": "2025-06-01"
+            }
+          ],
+          "options": [
+            {
+              "id": "ed-base-b-correct",
+              "text": "Air pressure is lower",
+              "classification": "correct",
+              "explanation": "Lower air pressure lowers the boiling point of water."
+            },
+            {
+              "id": "ed-base-b-plausible",
+              "text": "Magnetism is stronger",
+              "classification": "plausibleWrong",
+              "explanation": "Magnetism does not change the boiling point of water."
+            },
+            {
+              "id": "ed-base-b-impossible",
+              "text": "Gravity reverses",
+              "classification": "impossible",
+              "explanation": "Gravity does not reverse with altitude on Earth."
+            }
+          ]
+        }
+      ],
+      "recall": [
+        {
+          "id": "ed-ridge-a",
+          "kind": "recall",
+          "category": "Mountain passes",
+          "prompt": "Name mountain passes recorded in the northern register excerpt.",
+          "format": "bounded",
+          "sources": [
+            {
+              "label": "Mountain passes register",
+              "url": "https://www.example.com/mountain-passes",
+              "snapshot": "2026-01-01",
+              "accessedAt": "2026-01-15",
+              "publishedAt": "2025-06-01"
+            }
+          ],
+          "scope": "All entries in the defined Mountain passes register.",
+          "answers": [
+            {
+              "id": "ed-ridge-a-a1",
+              "text": "QuixoticVessel42",
+              "aliases": [
+                "Mount QuixoticVessel42"
+              ]
+            },
+            {
+              "id": "ed-ridge-a-a2",
+              "text": "Aldercrest",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a3",
+              "text": "Bramblestone",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a4",
+              "text": "Calderwood",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a5",
+              "text": "Dunmore",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a6",
+              "text": "Elmsworth",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a7",
+              "text": "Fernwick",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a8",
+              "text": "Graniteford",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a9",
+              "text": "Hollowbrook",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a10",
+              "text": "Ironhaven",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a11",
+              "text": "Juniperfield",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a12",
+              "text": "Kelmscott",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a13",
+              "text": "Larkspur",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a14",
+              "text": "Millbrook",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a15",
+              "text": "Netherby",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a16",
+              "text": "Oakenshaw",
+              "aliases": []
+            }
+          ]
+        },
+        {
+          "id": "ed-ridge-b",
+          "kind": "recall",
+          "category": "River crossings",
+          "prompt": "Name river crossings ranked by recorded annual foot traffic in the southern register.",
+          "format": "ranked",
+          "sources": [
+            {
+              "label": "River crossings register",
+              "url": "https://www.example.com/river-crossings",
+              "snapshot": "2026-01-01",
+              "accessedAt": "2026-01-15",
+              "publishedAt": "2025-06-01"
+            }
+          ],
+          "scope": "All crossings in the southern register with recorded annual foot traffic.",
+          "answers": [
+            {
+              "id": "ed-ridge-b-a1",
+              "text": "Riverton",
+              "aliases": [
+                "Mount Riverton"
+              ]
+            },
+            {
+              "id": "ed-ridge-b-a2",
+              "text": "Stonebridge",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a3",
+              "text": "Thornbury",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a4",
+              "text": "Umberton",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a5",
+              "text": "Valebridge",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a6",
+              "text": "Westfield",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a7",
+              "text": "Yardley",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a8",
+              "text": "Zincore",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a9",
+              "text": "Amberley",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a10",
+              "text": "Bexhill",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a11",
+              "text": "Corbridge",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a12",
+              "text": "Duncombe",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a13",
+              "text": "Eastvale",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a14",
+              "text": "Farningham",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a15",
+              "text": "Glenmore",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a16",
+              "text": "Hartfield",
+              "aliases": []
+            }
+          ],
+          "ties": "Alphabetical order breaks any traffic tie.",
+          "methodology": "Annual pedestrian counts published by the valley authority.",
+          "referenceDate": "2024-01-01"
+        }
+      ],
+      "finalFive": {
+        "id": "ed-summit",
+        "kind": "finalFive",
+        "category": "Summit register",
+        "prompt": "Select the five statements that match the summit register excerpt.",
+        "sources": [
+          {
+            "label": "Summit register",
+            "url": "https://www.example.com/summit-register",
+            "snapshot": "2026-01-01",
+            "accessedAt": "2026-01-15",
+            "publishedAt": "2025-06-01"
+          }
+        ],
+        "statements": [
+          {
+            "id": "st1",
+            "text": "Register entry 1 records a party of climbers resting at the high camp on night 1.",
+            "true": true,
+            "explanation": "The register records a party at the high camp on night 1."
+          },
+          {
+            "id": "st2",
+            "text": "Register entry 2 records a party of climbers resting at the high camp on night 2.",
+            "true": true,
+            "explanation": "The register records a party at the high camp on night 2."
+          },
+          {
+            "id": "st3",
+            "text": "Register entry 3 records a party of climbers resting at the high camp on night 3.",
+            "true": true,
+            "explanation": "The register records a party at the high camp on night 3."
+          },
+          {
+            "id": "st4",
+            "text": "Register entry 4 records a party of climbers resting at the high camp on night 4.",
+            "true": true,
+            "explanation": "The register records a party at the high camp on night 4."
+          },
+          {
+            "id": "st5",
+            "text": "Register entry 5 records a party of climbers resting at the high camp on night 5.",
+            "true": true,
+            "explanation": "The register records a party at the high camp on night 5."
+          },
+          {
+            "id": "st6",
+            "text": "Register entry 6 records a party of climbers resting at the high camp on night 6.",
+            "true": false,
+            "explanation": "The register shows the high camp was closed on night 6."
+          },
+          {
+            "id": "st7",
+            "text": "Register entry 7 records a party of climbers resting at the high camp on night 7.",
+            "true": false,
+            "explanation": "The register shows the high camp was closed on night 7."
+          },
+          {
+            "id": "st8",
+            "text": "Register entry 8 records a party of climbers resting at the high camp on night 8.",
+            "true": false,
+            "explanation": "The register shows the high camp was closed on night 8."
+          },
+          {
+            "id": "st9",
+            "text": "Register entry 9 records a party of climbers resting at the high camp on night 9.",
+            "true": false,
+            "explanation": "The register shows the high camp was closed on night 9."
+          },
+          {
+            "id": "st10",
+            "text": "Register entry 10 records a party of climbers resting at the high camp on night 10.",
+            "true": false,
+            "explanation": "The register shows the high camp was closed on night 10."
+          }
+        ]
+      }
+    }
+  },
+  {
+    "date": "2030-01-02",
+    "version": "1.0.0",
+    "rulesVersion": "production-1",
+    "status": "draft",
+    "approvedAt": null,
+    "approvedBy": null,
+    "current": false,
+    "reserve": false,
+    "difficultyBand": "moderate",
+    "stages": {
+      "impossible": [
+        {
+          "id": "ed-base-a",
+          "kind": "impossible",
+          "category": "Geography",
+          "prompt": "A traveller crosses from the capital of France into Belgium by road. Which city is the capital of France?",
+          "sources": [
+            {
+              "label": "Geography reference",
+              "url": "https://www.example.com/geography",
+              "snapshot": "2026-01-01",
+              "accessedAt": "2026-01-15",
+              "publishedAt": "2025-06-01"
+            }
+          ],
+          "options": [
+            {
+              "id": "ed-base-a-correct",
+              "text": "Paris",
+              "classification": "correct",
+              "explanation": "Paris is the capital of France."
+            },
+            {
+              "id": "ed-base-a-plausible",
+              "text": "Brussels",
+              "classification": "plausibleWrong",
+              "explanation": "Brussels is the capital of Belgium, not France."
+            },
+            {
+              "id": "ed-base-a-impossible",
+              "text": "The Moon",
+              "classification": "impossible",
+              "explanation": "The Moon is a natural satellite and cannot be a national capital."
+            }
+          ]
+        },
+        {
+          "id": "ed-base-b",
+          "kind": "impossible",
+          "category": "Science",
+          "prompt": "Water at sea level boils at a lower temperature on a high mountain. Why?",
+          "sources": [
+            {
+              "label": "Science reference",
+              "url": "https://www.example.com/science",
+              "snapshot": "2026-01-01",
+              "accessedAt": "2026-01-15",
+              "publishedAt": "2025-06-01"
+            }
+          ],
+          "options": [
+            {
+              "id": "ed-base-b-correct",
+              "text": "Air pressure is lower",
+              "classification": "correct",
+              "explanation": "Lower air pressure lowers the boiling point of water."
+            },
+            {
+              "id": "ed-base-b-plausible",
+              "text": "Magnetism is stronger",
+              "classification": "plausibleWrong",
+              "explanation": "Magnetism does not change the boiling point of water."
+            },
+            {
+              "id": "ed-base-b-impossible",
+              "text": "Gravity reverses",
+              "classification": "impossible",
+              "explanation": "Gravity does not reverse with altitude on Earth."
+            }
+          ]
+        }
+      ],
+      "recall": [
+        {
+          "id": "ed-ridge-a",
+          "kind": "recall",
+          "category": "Mountain passes",
+          "prompt": "Name mountain passes recorded in the northern register excerpt.",
+          "format": "bounded",
+          "sources": [
+            {
+              "label": "Mountain passes register",
+              "url": "https://www.example.com/mountain-passes",
+              "snapshot": "2026-01-01",
+              "accessedAt": "2026-01-15",
+              "publishedAt": "2025-06-01"
+            }
+          ],
+          "scope": "All entries in the defined Mountain passes register.",
+          "answers": [
+            {
+              "id": "ed-ridge-a-a1",
+              "text": "QuixoticVessel42",
+              "aliases": [
+                "Mount QuixoticVessel42"
+              ]
+            },
+            {
+              "id": "ed-ridge-a-a2",
+              "text": "Aldercrest",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a3",
+              "text": "Bramblestone",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a4",
+              "text": "Calderwood",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a5",
+              "text": "Dunmore",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a6",
+              "text": "Elmsworth",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a7",
+              "text": "Fernwick",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a8",
+              "text": "Graniteford",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a9",
+              "text": "Hollowbrook",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a10",
+              "text": "Ironhaven",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a11",
+              "text": "Juniperfield",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a12",
+              "text": "Kelmscott",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a13",
+              "text": "Larkspur",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a14",
+              "text": "Millbrook",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a15",
+              "text": "Netherby",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-a-a16",
+              "text": "Oakenshaw",
+              "aliases": []
+            }
+          ]
+        },
+        {
+          "id": "ed-ridge-b",
+          "kind": "recall",
+          "category": "River crossings",
+          "prompt": "Name river crossings ranked by recorded annual foot traffic in the southern register.",
+          "format": "ranked",
+          "sources": [
+            {
+              "label": "River crossings register",
+              "url": "https://www.example.com/river-crossings",
+              "snapshot": "2026-01-01",
+              "accessedAt": "2026-01-15",
+              "publishedAt": "2025-06-01"
+            }
+          ],
+          "scope": "All crossings in the southern register with recorded annual foot traffic.",
+          "answers": [
+            {
+              "id": "ed-ridge-b-a1",
+              "text": "Riverton",
+              "aliases": [
+                "Mount Riverton"
+              ]
+            },
+            {
+              "id": "ed-ridge-b-a2",
+              "text": "Stonebridge",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a3",
+              "text": "Thornbury",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a4",
+              "text": "Umberton",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a5",
+              "text": "Valebridge",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a6",
+              "text": "Westfield",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a7",
+              "text": "Yardley",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a8",
+              "text": "Zincore",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a9",
+              "text": "Amberley",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a10",
+              "text": "Bexhill",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a11",
+              "text": "Corbridge",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a12",
+              "text": "Duncombe",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a13",
+              "text": "Eastvale",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a14",
+              "text": "Farningham",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a15",
+              "text": "Glenmore",
+              "aliases": []
+            },
+            {
+              "id": "ed-ridge-b-a16",
+              "text": "Hartfield",
+              "aliases": []
+            }
+          ],
+          "ties": "Alphabetical order breaks any traffic tie.",
+          "methodology": "Annual pedestrian counts published by the valley authority.",
+          "referenceDate": "2024-01-01"
+        }
+      ],
+      "finalFive": {
+        "id": "ed-summit",
+        "kind": "finalFive",
+        "category": "Summit register",
+        "prompt": "Select the five statements that match the summit register excerpt.",
+        "sources": [
+          {
+            "label": "Summit register",
+            "url": "https://www.example.com/summit-register",
+            "snapshot": "2026-01-01",
+            "accessedAt": "2026-01-15",
+            "publishedAt": "2025-06-01"
+          }
+        ],
+        "statements": [
+          {
+            "id": "st1",
+            "text": "Register entry 1 records a party of climbers resting at the high camp on night 1.",
+            "true": true,
+            "explanation": "The register records a party at the high camp on night 1."
+          },
+          {
+            "id": "st2",
+            "text": "Register entry 2 records a party of climbers resting at the high camp on night 2.",
+            "true": true,
+            "explanation": "The register records a party at the high camp on night 2."
+          },
+          {
+            "id": "st3",
+            "text": "Register entry 3 records a party of climbers resting at the high camp on night 3.",
+            "true": true,
+            "explanation": "The register records a party at the high camp on night 3."
+          },
+          {
+            "id": "st4",
+            "text": "Register entry 4 records a party of climbers resting at the high camp on night 4.",
+            "true": true,
+            "explanation": "The register records a party at the high camp on night 4."
+          },
+          {
+            "id": "st5",
+            "text": "Register entry 5 records a party of climbers resting at the high camp on night 5.",
+            "true": true,
+            "explanation": "The register records a party at the high camp on night 5."
+          },
+          {
+            "id": "st6",
+            "text": "Register entry 6 records a party of climbers resting at the high camp on night 6.",
+            "true": false,
+            "explanation": "The register shows the high camp was closed on night 6."
+          },
+          {
+            "id": "st7",
+            "text": "Register entry 7 records a party of climbers resting at the high camp on night 7.",
+            "true": false,
+            "explanation": "The register shows the high camp was closed on night 7."
+          },
+          {
+            "id": "st8",
+            "text": "Register entry 8 records a party of climbers resting at the high camp on night 8.",
+            "true": false,
+            "explanation": "The register shows the high camp was closed on night 8."
+          },
+          {
+            "id": "st9",
+            "text": "Register entry 9 records a party of climbers resting at the high camp on night 9.",
+            "true": false,
+            "explanation": "The register shows the high camp was closed on night 9."
+          },
+          {
+            "id": "st10",
+            "text": "Register entry 10 records a party of climbers resting at the high camp on night 10.",
+            "true": false,
+            "explanation": "The register shows the high camp was closed on night 10."
+          }
+        ]
+      }
+    }
+  }
+]

@@ -3105,6 +3105,486 @@ test("coordinator declines unrelated stale queued edits but preserves valid rapi
   }
 });
 
+// --- Task 003: editorial validation and UTC publication (D05/D06) ---
+
+const { decodeEdition, validateEdition, validateManifest, validateAgainstBaseline, summarizeSchedule } =
+  require("../game/editorial.ts");
+const { publishedEdition, publicationWindow } = require("../game/published-content.ts");
+
+function editorialSource(label) {
+  return { label, url: "https://www.example.com/reference", snapshot: "2026-01-01",
+    accessedAt: "2026-01-15", publishedAt: "2025-06-01" };
+}
+function validEdition(overrides = {}) {
+  const recall = (id, category, prefix) => ({ kind: "recall", id, category,
+    prompt: `Name entries in the ${category} register.`, format: "bounded", scope: `The complete ${category} register.`,
+    sources: [editorialSource(`${category} register`)],
+    answers: Array.from({ length: 16 }, (_, i) => ({ id: `${id}-a${i + 1}`, text: `${prefix}${i + 1}`,
+      aliases: i === 0 ? [`Mount ${prefix}1`] : [] })) });
+  const edition = {
+    date: "2030-01-01", version: "1.0.0", rulesVersion: "production-1", status: "approved",
+    approvedAt: "2026-12-01T00:00:00.000Z", approvedBy: "editor-1", current: true, reserve: false,
+    difficultyBand: "general",
+    stages: {
+      impossible: [
+        { kind: "impossible", id: "base-a", category: "Geography", prompt: "Which city is the capital of France?",
+          sources: [editorialSource("Geography reference")],
+          options: [
+            { id: "paris", text: "Paris", classification: "correct", explanation: "Paris is the capital of France." },
+            { id: "brussels", text: "Brussels", classification: "plausibleWrong", explanation: "Brussels is the capital of Belgium." },
+            { id: "moon", text: "The Moon", classification: "impossible", explanation: "The Moon is not a city." },
+          ] },
+        { kind: "impossible", id: "base-b", category: "Science", prompt: "Which gas do plants absorb for photosynthesis?",
+          sources: [editorialSource("Science reference")],
+          options: [
+            { id: "co2", text: "Carbon dioxide", classification: "correct", explanation: "Plants absorb carbon dioxide." },
+            { id: "oxygen", text: "Oxygen", classification: "plausibleWrong", explanation: "Oxygen is released, not absorbed for photosynthesis." },
+            { id: "sound", text: "Sound", classification: "impossible", explanation: "Sound is a wave, not a gas." },
+          ] },
+      ],
+      recall: [recall("ridge-a", "Alpha register", "Alpha"), recall("ridge-b", "Beta register", "Beta")],
+      finalFive: { kind: "finalFive", id: "summit", category: "Summit register", prompt: "Select the five true statements.",
+        sources: [editorialSource("Summit register")],
+        statements: Array.from({ length: 10 }, (_, i) => ({ id: `S${i + 1}`,
+          text: `Register statement ${i + 1} is recorded.`, true: i < 5,
+          explanation: `Explanation for statement ${i + 1}.` })) },
+    },
+  };
+  return { ...edition, ...overrides };
+}
+function editionCodes(diagnostics) { return new Set(diagnostics.map((d) => d.code)); }
+function dayAfter(dateStr, days) {
+  return new Date(Date.parse(`${dateStr}T00:00:00.000Z`) + days * 86_400_000).toISOString().slice(0, 10);
+}
+
+test("editorial decode separates shape errors from invariants and accepts a valid edition", () => {
+  const decoded = decodeEdition(validEdition());
+  assert.deepEqual(decoded.diagnostics, []);
+  assert.notEqual(decoded.edition, undefined);
+  assert.deepEqual(validateEdition(decoded.edition), []);
+  const shapeCases = [
+    [[], "invalid-type"],
+    [(raw) => { raw.stages = []; }, "invalid-type"],
+    [(raw) => { delete raw.stages.recall[0].answers; }, "invalid-type"],
+    [(raw) => { raw.stages.recall[0].answers = {}; }, "invalid-type"],
+    [(raw) => { raw.status = "pending"; }, "invalid-status"],
+    [(raw) => { raw.approvedAt = 42; }, "invalid-type"],
+    [(raw) => { raw.stages.impossible[0].options[0].classification = "maybe"; }, "invalid-classification"],
+    [(raw) => { raw.stages.impossible[0].prompt = "x".repeat(501); }, "field-too-long"],
+  ];
+  for (const [mutate, code] of shapeCases) {
+    const raw = typeof mutate === "function" ? validEdition() : mutate;
+    if (typeof mutate === "function") mutate(raw);
+    const result = decodeEdition(raw);
+    assert.equal(result.edition, undefined, code);
+    assert.ok(editionCodes(result.diagnostics).has(code), `${code} in ${[...editionCodes(result.diagnostics)].join(",")}`);
+    const diag = result.diagnostics.find((d) => d.code === code);
+    assert.ok(diag.field && diag.message, code);
+  }
+});
+
+test("editorial invariants reject invalid dates, structure, aliases, sources and placeholders", () => {
+  const cases = [
+    [(e) => { e.date = "2030-02-30"; }, "invalid-date"],
+    [(e) => { e.date = "06/15/2030"; }, "invalid-date"],
+    [(e) => { e.version = ""; }, "invalid-version"],
+    [(e) => { e.rulesVersion = "fixture-rules-2"; }, "unsupported-rules-version"],
+    [(e) => { e.approvedBy = null; }, "missing-approval"],
+    [(e) => { e.approvedBy = "editor@example.com"; }, "missing-approval"],
+    [(e) => { e.approvedAt = null; }, "missing-approval"],
+    [(e) => { e.stages.recall[0].id = e.stages.impossible[0].id; }, "duplicate-challenge-id"],
+    [(e) => { e.stages.recall[1].category = e.stages.recall[0].category; }, "duplicate-category"],
+    [(e) => { e.stages.impossible.pop(); }, "invalid-stage-count"],
+    [(e) => { e.stages.impossible[0].options[0].id = e.stages.impossible[0].options[1].id; }, "duplicate-option-id"],
+    [(e) => { e.stages.impossible[0].options[2].classification = "correct"; }, "invalid-classifications"],
+    [(e) => { e.stages.recall[0].answers = e.stages.recall[0].answers.slice(0, 14); }, "insufficient-recall-pool"],
+    [(e) => { e.stages.recall[0].answers[1].text = e.stages.recall[0].answers[0].text; }, "alias-collision"],
+    [(e) => { e.stages.recall[0].answers[0].aliases = ["Alpha1"]; }, "redundant-alias"],
+    [(e) => { e.stages.recall[0].answers[1].aliases = ["Alpha1"]; }, "alias-collision"],
+    [(e) => { e.stages.recall[0].answers[10].aliases = ["Alpha1"]; }, "alias-collision"],
+    [(e) => { e.stages.recall[0].answers[0].text = "\u2060Alpha1"; }, "invalid-answer-key"],
+    [(e) => { delete e.stages.recall[0].scope; }, "missing-scope"],
+    [(e) => { e.stages.recall[0].format = "ranked"; }, "missing-ranked-metadata"],
+    [(e) => { e.stages.finalFive.statements.pop(); }, "invalid-statement-count"],
+    [(e) => { e.stages.finalFive.statements[0].true = false; }, "invalid-truth-count"],
+    [(e) => { e.stages.finalFive.statements[1].id = e.stages.finalFive.statements[0].id; }, "duplicate-statement-id"],
+    [(e) => { e.stages.impossible[0].sources = []; }, "missing-sources"],
+    [(e) => { e.stages.impossible[0].sources[0].url = "http://www.example.com/x"; }, "invalid-source-url"],
+    [(e) => { delete e.stages.impossible[0].sources[0].url; }, "missing-source-url"],
+    [(e) => { delete e.stages.impossible[0].sources[0].accessedAt; }, "missing-source-access-date"],
+    [(e) => { e.stages.impossible[0].prompt += " TODO"; }, "placeholder-content"],
+  ];
+  for (const [mutate, code] of cases) {
+    const edition = validEdition();
+    mutate(edition);
+    const codes = editionCodes(validateEdition(edition));
+    assert.ok(codes.has(code), `${code} in ${[...codes].join(",")}`);
+    const diag = validateEdition(edition).find((d) => d.code === code);
+    assert.equal(diag.severity, "error", code);
+    assert.ok(diag.field && diag.message, code);
+  }
+});
+
+test("editorial manifest lifecycle: duplicate keys, current selection, immutability and corrections", () => {
+  const base = validEdition();
+  const duplicate = validateManifest([base, validEdition()], { inventoryCheck: false });
+  assert.ok(editionCodes(duplicate.diagnostics).has("duplicate-edition-key"));
+
+  const newer = validEdition({ version: "1.0.1" });
+  const multiple = validateManifest([base, newer], { inventoryCheck: false });
+  assert.ok(editionCodes(multiple.diagnostics).has("multiple-current-editions"));
+
+  const mutated = validEdition();
+  mutated.stages.impossible[0].prompt = "A changed question under the same version?";
+  const immutable = validateAgainstBaseline([decodeEdition(mutated).edition], [decodeEdition(validEdition()).edition]);
+  assert.ok(editionCodes(immutable).has("immutable-version-changed"));
+  const corrected = validEdition({ version: "1.0.1", current: false });
+  corrected.stages.impossible[0].prompt = "A corrected question with renewed approval?";
+  assert.ok(!editionCodes(validateAgainstBaseline([corrected], [base])).has("immutable-version-changed"));
+
+  const viaManifest = validateManifest([mutated], { baseline: [validEdition()], inventoryCheck: false });
+  assert.ok(editionCodes(viaManifest.diagnostics).has("immutable-version-changed"));
+
+  const noCurrent = validEdition({ current: false });
+  const review = validateManifest([noCurrent], { inventoryCheck: false }).diagnostics;
+  assert.ok(review.some((d) => d.code === "no-current-edition" && d.severity === "review"));
+});
+
+test("editorial cooldown compares content not IDs, allows exactly 180 days, and flags overlap as review", () => {
+  const renameIds = (edition, suffix) => {
+    for (const q of [...edition.stages.impossible, ...edition.stages.recall]) {
+      q.id += suffix;
+      for (const o of q.options ?? []) o.id += suffix;
+      for (const a of q.answers ?? []) a.id += suffix;
+    }
+    edition.stages.finalFive.id += suffix;
+    for (const s of edition.stages.finalFive.statements) s.id += suffix;
+    return edition;
+  };
+  const first = validEdition({ date: "2030-01-01" });
+  const tenDays = renameIds(validEdition({ date: dayAfter("2030-01-01", 10) }), "-b");
+  const cooldown = validateManifest([first, tenDays], { inventoryCheck: false });
+  assert.ok(editionCodes(cooldown.diagnostics).has("cooldown-violation"));
+
+  const at180 = renameIds(validEdition({ date: dayAfter("2030-01-01", 180) }), "-c");
+  const allowed = validateManifest([first, at180], { inventoryCheck: false });
+  assert.ok(!editionCodes(allowed.diagnostics).has("cooldown-violation"));
+
+  const correction = validEdition({ version: "1.0.1", current: false });
+  const sameDate = validateManifest([first, correction], { inventoryCheck: false });
+  assert.ok(!editionCodes(sameDate.diagnostics).has("cooldown-violation"));
+
+  const overlapping = validEdition({ date: dayAfter("2030-01-01", 200) });
+  overlapping.stages.recall[0].prompt = "A differently worded register question.";
+  const overlap = validateManifest([first, overlapping], { inventoryCheck: false });
+  assert.ok(overlap.diagnostics.some((d) => d.code === "overlapping-recall-answers" && d.severity === "review"));
+  assert.ok(!editionCodes(overlap.diagnostics).has("cooldown-violation"));
+});
+
+test("UTC publication window and immutable lookup return only eligible editions", () => {
+  const now = new Date("2030-06-15T12:00:00.000Z");
+  assert.deepEqual(publicationWindow(now), { today: "2030-06-15", previousDay: "2030-06-14" });
+  assert.deepEqual(publicationWindow(new Date("2030-06-15T00:00:00.000Z")), { today: "2030-06-15", previousDay: "2030-06-14" });
+  assert.deepEqual(publicationWindow(new Date("2030-06-15T23:59:59.999Z")), { today: "2030-06-15", previousDay: "2030-06-14" });
+  assert.deepEqual(publicationWindow(new Date("2030-01-01T00:00:00.000Z")), { today: "2030-01-01", previousDay: "2029-12-31" });
+
+  // Distinct prompts per date keep the manifest cooldown-clean; same-date
+  // versions share a prompt (corrections are exempt from cooldown).
+  const varyPrompts = (edition, tag) => {
+    for (const q of [...edition.stages.impossible, ...edition.stages.recall]) q.prompt += ` ${tag}`;
+    edition.stages.finalFive.prompt += ` ${tag}`;
+    return edition;
+  };
+  const todayEdition = varyPrompts(validEdition({ date: "2030-06-15" }), "today");
+  const yesterdayPrev = varyPrompts(validEdition({ date: "2030-06-14", version: "1.0.0", current: false }), "yesterday");
+  const yesterdayCurrent = varyPrompts(validEdition({ date: "2030-06-14", version: "1.0.1" }), "yesterday");
+  const future = varyPrompts(validEdition({ date: "2030-06-16" }), "future");
+  const twoDaysAgo = varyPrompts(validEdition({ date: "2030-06-13" }), "earlier");
+  const manifest = [todayEdition, yesterdayPrev, yesterdayCurrent, future, twoDaysAgo];
+
+  const today = publishedEdition("2030-06-15", now, undefined, manifest);
+  assert.equal(today.id, "mountain-2030-06-15");
+  assert.equal(today.seed, "dailypeak-v1/2030-06-15");
+  assert.equal(today.version, "1.0.0");
+  assert.deepEqual(validateMountain(today), []);
+  assert.deepEqual(publishedEdition("2030-06-15", now, undefined, manifest), today);
+  assert.equal(publishedEdition("2030-06-16", now, undefined, manifest), null);
+  assert.equal(publishedEdition("2030-06-14", now, undefined, manifest).version, "1.0.1");
+  assert.equal(publishedEdition("2030-06-14", now, "1.0.0", manifest).version, "1.0.0");
+  assert.equal(publishedEdition("2030-06-13", now, undefined, manifest), null);
+  assert.equal(publishedEdition("2030-02-30", now, undefined, manifest), null);
+  assert.equal(publishedEdition("15/06/2030", now, undefined, manifest), null);
+  assert.equal(publishedEdition("2030-06-15", now, "9.9.9", manifest), null);
+
+  const draftOnly = validEdition({ date: "2030-06-15", status: "draft", approvedAt: null, approvedBy: null });
+  assert.equal(publishedEdition("2030-06-15", now, undefined, [draftOnly]), null);
+  assert.equal(publishedEdition("2030-06-15", now, undefined, [validEdition({ date: "2030-06-15", status: "withdrawn" })]), null);
+  assert.equal(publishedEdition("2030-06-15", now, undefined, [validEdition({ date: "2030-06-15", reserve: true })]), null);
+  const unsupported = validEdition({ date: "2030-06-15", rulesVersion: "fixture-rules-2" });
+  assert.equal(publishedEdition("2030-06-15", now, undefined, [unsupported]), null);
+  const thinPool = validEdition({ date: "2030-06-15" });
+  thinPool.stages.recall[0].answers = thinPool.stages.recall[0].answers.slice(0, 14);
+  assert.equal(publishedEdition("2030-06-15", now, undefined, [thinPool]), null);
+  assert.equal(publishedEdition("2030-06-15", now, undefined, []), null);
+});
+
+test("editorial schedule summary, empty manifest and CLI modes", () => {
+  assert.deepEqual(validateManifest([]).diagnostics, []);
+  const summary = summarizeSchedule([
+    decodeEdition(validEdition({ date: "2030-01-01" })).edition,
+    decodeEdition(validEdition({ date: "2030-01-03" })).edition,
+    decodeEdition(validEdition({ date: "2030-02-01", version: "9.0.0", reserve: true })).edition,
+  ]);
+  assert.deepEqual(summary.scheduledDates, ["2030-01-01", "2030-01-03"]);
+  assert.deepEqual(summary.gaps, ["2030-01-02"]);
+  assert.equal(summary.reserveCount, 1);
+
+  const { spawnSync } = require("node:child_process");
+  const os = require("node:os");
+  const path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dailypeak-editorial-"));
+  const script = path.join(__dirname, "..", "scripts", "validate-content.cjs");
+  const runCli = (...args) => spawnSync(process.execPath, [script, ...args], { encoding: "utf8" });
+
+  const malformed = path.join(dir, "broken.json");
+  fs.writeFileSync(malformed, "{not json");
+  const malformedRun = runCli(malformed);
+  assert.equal(malformedRun.status, 1);
+  assert.match(malformedRun.stderr + malformedRun.stdout, /malformed JSON/);
+
+  const draftManifest = path.join(dir, "drafts.json");
+  fs.writeFileSync(draftManifest, JSON.stringify([validEdition({ status: "draft", approvedAt: null, approvedBy: null, current: false })]));
+  const reportOnly = runCli(draftManifest);
+  assert.equal(reportOnly.status, 0, reportOnly.stdout + reportOnly.stderr);
+  assert.match(reportOnly.stdout, /2030-01-01@1\.0\.0/);
+  const strict = runCli(draftManifest, "--strict");
+  assert.equal(strict.status, 1);
+  assert.match(strict.stdout, /unapproved-edition/);
+});
+
+test("private and synthetic content stay outside client data paths", () => {
+  const publishedSource = fs.readFileSync(require.resolve("../game/published-content.ts"), "utf8");
+  assert.match(publishedSource, /node:fs/);
+  assert.doesNotMatch(publishedSource, /use client/);
+  for (const file of ["daily-game.tsx", "base-camp-game.tsx", "daily-shell.tsx", "daily-mountain-scene.tsx"]) {
+    const source = fs.readFileSync(require.resolve(`../components/${file}`), "utf8");
+    assert.doesNotMatch(source, /published-content|game\/editorial/, file);
+  }
+  const samples = JSON.parse(fs.readFileSync(require.resolve("../content/sample-editions.json"), "utf8"));
+  const sentinel = samples[0].stages.recall[0].answers[0].text;
+  assert.equal(sentinel, "QuixoticVessel42");
+  assert.doesNotMatch(publishedSource, /QuixoticVessel42/);
+  const sampleResult = validateManifest(samples, { inventoryCheck: false });
+  assert.ok(!sampleResult.diagnostics.some((d) => d.severity === "error"),
+    JSON.stringify(sampleResult.diagnostics));
+  assert.ok(sampleResult.editions.every((e) => e.status === "draft"));
+  assert.deepEqual(JSON.parse(fs.readFileSync(require.resolve("../content/published-editions.json"), "utf8")), []);
+});
+
+test("editorial lifecycle: supersession and withdrawal pass baseline checks, mutation and deletion do not", () => {
+  const now = new Date("2030-06-15T12:00:00.000Z");
+  const v1 = validEdition({ date: "2030-06-15", version: "1.0.0", current: true });
+  const v1Superseded = structuredClone(v1);
+  v1Superseded.current = false;
+  const v2 = validEdition({ date: "2030-06-15", version: "1.0.1", current: true, approvedAt: "2026-12-02T00:00:00.000Z" });
+  v2.stages.impossible[0].prompt = "Which city is the capital of France, corrected wording?";
+
+  // Supersession: v1 preserved but no longer current, v2 current — strict
+  // validation against the v1 baseline passes and publication resolves v2
+  // by default while v1 stays recoverable by explicit version.
+  const superseded = validateManifest([v1Superseded, v2], { baseline: [v1], inventoryCheck: false });
+  assert.deepEqual(superseded.diagnostics.filter((d) => d.severity === "error"), []);
+  assert.equal(publishedEdition("2030-06-15", now, undefined, [v1Superseded, v2]).version, "1.0.1");
+  assert.equal(publishedEdition("2030-06-15", now, "1.0.0", [v1Superseded, v2]).version, "1.0.0");
+
+  // Withdrawal of the current version is a permitted lifecycle transition.
+  const v2Withdrawn = structuredClone(v2);
+  v2Withdrawn.status = "withdrawn";
+  v2Withdrawn.current = false;
+  const withdrawn = validateManifest([v1Superseded, v2Withdrawn], { baseline: [v1Superseded, v2], inventoryCheck: false });
+  assert.deepEqual(withdrawn.diagnostics.filter((d) => d.severity === "error"), []);
+  assert.equal(publishedEdition("2030-06-15", now, undefined, [v1Superseded, v2Withdrawn]), null);
+  assert.equal(publishedEdition("2030-06-15", now, "1.0.1", [v1Superseded, v2Withdrawn]), null);
+  assert.equal(publishedEdition("2030-06-15", now, "1.0.0", [v1Superseded, v2Withdrawn]).version, "1.0.0");
+
+  // Unauthorized content mutation under the same version is rejected and
+  // the diagnostic identifies the exact version.
+  const mutated = structuredClone(v2);
+  mutated.stages.impossible[0].prompt = "An unauthorized rewrite under the same version?";
+  const mutation = validateManifest([v1Superseded, mutated], { baseline: [v1, v2], inventoryCheck: false });
+  const mutationDiag = mutation.diagnostics.find((d) => d.code === "immutable-version-changed");
+  assert.ok(mutationDiag);
+  assert.equal(mutationDiag.version, "1.0.1");
+  assert.equal(mutationDiag.edition, "2030-06-15");
+
+  // Deleting an approved baseline version is detected (baseline-driven).
+  const deletion = validateManifest([v2], { baseline: [v1], inventoryCheck: false });
+  assert.ok(deletion.diagnostics.some((d) => d.code === "deleted-version" && d.version === "1.0.0"));
+
+  // Reverting an approved version to draft is an invalid transition, and a
+  // correction version without renewed approval fails missing-approval.
+  const reverted = structuredClone(v1);
+  reverted.status = "draft";
+  const transition = validateAgainstBaseline(
+    [decodeEdition(reverted).edition], [decodeEdition(v1).edition]);
+  assert.ok(editionCodes(transition).has("invalid-lifecycle-transition"));
+  const unapprovedCorrection = structuredClone(v2);
+  unapprovedCorrection.approvedAt = null;
+  unapprovedCorrection.approvedBy = null;
+  assert.ok(editionCodes(validateEdition(unapprovedCorrection)).has("missing-approval"));
+});
+
+test("runtime publication enforces manifest invariants for the requested date", () => {
+  const now = new Date("2030-06-15T12:00:00.000Z");
+  const vary = (edition, tag) => {
+    for (const q of [...edition.stages.impossible, ...edition.stages.recall]) q.prompt += ` ${tag}`;
+    edition.stages.finalFive.prompt += ` ${tag}`;
+    return edition;
+  };
+  // Duplicate publication key: both records individually valid, one current.
+  const dupCurrent = validEdition({ date: "2030-06-15", version: "1.0.0", current: true });
+  const dupOther = validEdition({ date: "2030-06-15", version: "1.0.0", current: false });
+  const dupManifest = [dupCurrent, dupOther];
+  assert.ok(editionCodes(validateManifest(dupManifest, { inventoryCheck: false }).diagnostics).has("duplicate-edition-key"));
+  assert.equal(publishedEdition("2030-06-15", now, undefined, dupManifest), null);
+  assert.equal(publishedEdition("2030-06-15", now, "1.0.0", dupManifest), null);
+
+  // Multiple currents for one date block default lookup.
+  const secondCurrent = vary(validEdition({ date: "2030-06-15", version: "1.0.1" }), "second");
+  assert.equal(publishedEdition("2030-06-15", now, undefined, [dupCurrent, secondCurrent]), null);
+
+  // A cooldown violation attributed to today blocks serving today.
+  const earlier = vary(validEdition({ date: "2030-06-05" }), "earlier");
+  const todayCopy = validEdition({ date: "2030-06-15" });
+  todayCopy.stages.impossible.forEach((q, i) => { q.prompt = earlier.stages.impossible[i].prompt; });
+  todayCopy.stages.recall.forEach((q, i) => { q.prompt = earlier.stages.recall[i].prompt; });
+  todayCopy.stages.finalFive.prompt = earlier.stages.finalFive.prompt;
+  assert.ok(editionCodes(validateManifest([earlier, todayCopy], { inventoryCheck: false }).diagnostics).has("cooldown-violation"));
+  assert.equal(publishedEdition("2030-06-15", now, undefined, [earlier, todayCopy]), null);
+
+  // A malformed record for the requested date blocks it even beside a valid current.
+  const broken = validEdition({ date: "2030-06-15", version: "2.0.0", current: false });
+  broken.stages.finalFive.statements = broken.stages.finalFive.statements.slice(0, 9);
+  assert.equal(publishedEdition("2030-06-15", now, undefined, [dupCurrent, broken]), null);
+});
+
+test("unscheduled reserves validate fully but can never become publicly eligible until assigned", () => {
+  const now = new Date("2030-06-15T12:00:00.000Z");
+  const reserve = validEdition({ date: null, reserve: true, current: false });
+  const decoded = decodeEdition(reserve);
+  assert.deepEqual(decoded.diagnostics, []);
+  assert.equal(decoded.edition.date, null);
+  assert.deepEqual(validateEdition(decoded.edition), []);
+  assert.equal(publishedEdition("2030-06-15", now, undefined, [reserve]), null);
+  assert.equal(publishedEdition("2030-06-15", now, "1.0.0", [reserve]), null);
+  // A reserve carrying a date, and a non-reserve without one, are both invalid.
+  assert.ok(editionCodes(validateEdition(validEdition({ date: "2030-06-15", reserve: true }))).has("reserve-has-date"));
+  assert.equal(decodeEdition(validEdition({ date: null, reserve: false })).edition, undefined);
+  assert.ok(editionCodes(validateEdition(validEdition({ date: "2030-06-15", reserve: true, current: true })))
+    .has("invalid-lifecycle-transition"));
+  // Manual assignment: new dated non-reserve version with renewed approval.
+  const assigned = structuredClone(reserve);
+  assigned.date = "2030-06-15";
+  assigned.reserve = false;
+  assigned.version = "1.0.1";
+  assigned.current = true;
+  assigned.approvedAt = "2026-12-10T00:00:00.000Z";
+  const assignedManifest = validateManifest([assigned], { inventoryCheck: false });
+  assert.deepEqual(assignedManifest.diagnostics.filter((d) => d.severity === "error"), []);
+  assert.equal(publishedEdition("2030-06-15", now, undefined, [assigned]).version, "1.0.1");
+  const summary = summarizeSchedule([decoded.edition]);
+  assert.equal(summary.reserveCount, 1);
+  assert.deepEqual(summary.scheduledDates, []);
+});
+
+test("schedule coverage counts only dates with an eligible current edition", () => {
+  const decode = (e) => decodeEdition(e).edition;
+  const editions = [
+    decode(validEdition({ date: "2030-01-01", version: "1.0.0", current: false })),
+    decode(validEdition({ date: "2030-01-01", version: "1.0.1", current: true })),
+    decode(validEdition({ date: "2030-01-02", version: "1.0.0", current: false })),
+    decode(validEdition({ date: "2030-01-03", version: "1.0.0", current: false, status: "withdrawn" })),
+  ];
+  const summary = summarizeSchedule(editions);
+  assert.deepEqual(summary.scheduledDates, ["2030-01-01"]);
+  assert.deepEqual(summary.gaps, []);
+  assert.equal(summary.approvedCount, 3);
+  assert.deepEqual(summarizeSchedule([]), { scheduledDates: [], gaps: [], approvedCount: 0, reserveCount: 0, draftCount: 0 });
+});
+
+test("CLI diagnostics identify the exact date and version", () => {
+  const { spawnSync } = require("node:child_process");
+  const os = require("node:os");
+  const path = require("node:path");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "dailypeak-editorial-ver-"));
+  const v1 = validEdition({ date: "2030-06-15", version: "1.0.0", current: false });
+  const v2 = validEdition({ date: "2030-06-15", version: "1.0.1", current: true });
+  v2.stages.finalFive.statements[0].true = false;
+  const file = path.join(dir, "versions.json");
+  fs.writeFileSync(file, JSON.stringify([v1, v2]));
+  const run = spawnSync(process.execPath, [path.join(__dirname, "..", "scripts", "validate-content.cjs"), file], { encoding: "utf8" });
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.match(run.stdout, /EDITION 2030-06-15@1\.0\.0 .* errors=0/);
+  assert.match(run.stdout, /EDITION 2030-06-15@1\.0\.1 .* errors=1/);
+  assert.match(run.stdout, /\[2030-06-15@1\.0\.1[^\]]*\][^\n]*invalid-truth-count/);
+});
+
+test("manifest-wide blocking errors prevent runtime publication, unrelated-date errors do not", () => {
+  const now = new Date("2030-06-15T12:00:00.000Z");
+  const todayEdition = validEdition({ date: "2030-06-15", version: "1.0.0", current: true });
+  todayEdition.stages.impossible[0].prompt += " today-unique";
+  todayEdition.stages.recall.forEach((q) => { q.prompt += " today-unique"; });
+  todayEdition.stages.finalFive.prompt += " today-unique";
+
+  // Collection-too-large is manifest-wide (no edition attribution): the
+  // strict CLI rejects the manifest, and runtime lookup must refuse both
+  // default and explicit-version requests despite a valid today edition.
+  const filler = Array.from({ length: 400 }, (_, i) => {
+    const draft = validEdition({ date: "2030-06-15", version: `filler-${i}`, current: false, status: "draft", approvedAt: null, approvedBy: null });
+    draft.stages.impossible[0].prompt += ` filler-${i}`;
+    draft.stages.recall.forEach((q) => { q.prompt += ` filler-${i}`; });
+    draft.stages.finalFive.prompt += ` filler-${i}`;
+    return draft;
+  });
+  const oversized = [todayEdition, ...filler];
+  assert.ok(validateManifest(oversized, { inventoryCheck: false }).diagnostics
+    .some((d) => d.code === "collection-too-large" && d.severity === "error" && d.edition === undefined));
+  assert.equal(publishedEdition("2030-06-15", now, undefined, oversized), null);
+  assert.equal(publishedEdition("2030-06-15", now, "1.0.0", oversized), null);
+
+  // A malformed record with no reliably attributable valid date blocks too.
+  const withBroken = [todayEdition, { nope: true }];
+  assert.equal(publishedEdition("2030-06-15", now, undefined, withBroken), null);
+  assert.equal(publishedEdition("2030-06-15", now, "1.0.0", withBroken), null);
+
+  // A blocking error reliably attributed only to an unrelated valid date
+  // does not prevent serving the otherwise valid requested edition.
+  const brokenOtherDate = validEdition({ date: "2030-06-10", version: "1.0.0", current: false });
+  brokenOtherDate.stages.finalFive.statements[0].true = false;
+  brokenOtherDate.stages.impossible.forEach((q) => { q.prompt += " other-date"; });
+  brokenOtherDate.stages.recall.forEach((q) => { q.prompt += " other-date"; });
+  brokenOtherDate.stages.finalFive.prompt += " other-date";
+  const mixed = [todayEdition, brokenOtherDate];
+  assert.ok(validateManifest(mixed, { inventoryCheck: false }).diagnostics
+    .some((d) => d.code === "invalid-truth-count" && d.edition === "2030-06-10"));
+  const served = publishedEdition("2030-06-15", now, undefined, mixed);
+  assert.equal(served.version, "1.0.0");
+  assert.equal(publishedEdition("2030-06-15", now, "1.0.0", mixed).version, "1.0.0");
+
+  // Valid current and previous-version recovery lookup remain unchanged.
+  const yesterdayPrev = validEdition({ date: "2030-06-14", version: "1.0.0", current: false });
+  const yesterdayCurrent = validEdition({ date: "2030-06-14", version: "1.0.1", current: true });
+  for (const q of [...yesterdayPrev.stages.impossible, ...yesterdayPrev.stages.recall]) q.prompt += " yesterday";
+  yesterdayPrev.stages.finalFive.prompt += " yesterday";
+  const yesterdayCurrentCopy = structuredClone(yesterdayPrev);
+  yesterdayCurrentCopy.version = "1.0.1";
+  yesterdayCurrentCopy.current = true;
+  void yesterdayCurrent;
+  const recoveryManifest = [yesterdayPrev, yesterdayCurrentCopy];
+  assert.equal(publishedEdition("2030-06-14", now, undefined, recoveryManifest).version, "1.0.1");
+  assert.equal(publishedEdition("2030-06-14", now, "1.0.0", recoveryManifest).version, "1.0.0");
+});
+
 test("stale queued load and tick callbacks do not write after cleanup, submitted edits still complete", () => {
   const { Module } = require("node:module");
   const attempt = run(); openRecall(attempt);
