@@ -19,13 +19,17 @@ provide explicit setting.
 
 ## Modes
 
-Select standard 60s, extended or untimed before official start. Proposed
-extended timer 120s per stage; validate with users. Accessibility
-results labelled and excluded from standard rankings, but count
-participation streak. Untimed mode has no time bank; Climb remains
-available after five. Proposed extended mode retains ten-second Rope
-cap. Practice settings separate. Cannot switch mid-run and retain
-standard eligibility.
+There is one universal official timing mode (decision D02): every player
+receives identical stage timers, overall attempt window, scoring,
+qualification thresholds, Rope and maximum altitude. There is no
+extended-timer or untimed official mode and no player-facing timing-mode
+selection. This does not remove general accessibility features (below):
+reduced motion, keyboard navigation, screen reader semantics, focus
+management, readable and scalable typography, responsive layouts and
+touch targets are preserved for everyone. Legacy saved runs that record
+an old mode identifier remain safe to restore and are never silently
+reinterpreted under shorter deadlines; production rules map every legacy
+identifier to the same universal values.
 
 ## Living Mountain and input
 
@@ -39,15 +43,17 @@ time or score.
 ## Acceptance
 
 Test VoiceOver/TalkBack and desktop screen reader, keyboard, zoom,
-contrast, reduced motion, mute, small viewport, extended/untimed, and
-mode separation. Accessibility target is not a claim of compliance.
+contrast, reduced motion, mute and small viewport, plus identical
+universal timers for every legacy mode identifier. Accessibility target
+is not a claim of compliance.
 
 ## Related specifications
 
 See the [documentation index](README.md) for owning documents and
-dependencies. Core gameplay owns scoring and timing; accessibility owns
-mode exceptions; roadmap owns release scope.
+dependencies. Core gameplay owns scoring and timing (one universal
+mode); accessibility owns the preserved access features; roadmap owns
+release scope.
 
 ## V2 gameplay integration (normative)
 
-V2: accessible radio-like Base options, editable Ridge chips with named remove buttons, Summit toggle buttons with selected count and max five, explicit lock. Announce reveal results and final net without flooding live regions. Reduced motion replaces camera slips with text; skip reveal, extended/untimed modes separate competitive ranking but count participation. No correctness cues before lock.
+V2: accessible radio-like Base options, editable Ridge chips with named remove buttons, Summit toggle buttons with selected count and max five, explicit lock. Announce reveal results and final net without flooding live regions. Reduced motion replaces camera slips with text; skip reveal. Official timing is universal (production-1), with legacy mode identifiers retained only inside saved-run compatibility. No correctness cues before lock.

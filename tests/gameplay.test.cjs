@@ -2489,6 +2489,485 @@ test("hook queues rapid Summit selections on local intent and reports rejected l
   }
 });
 
+// --- Task 002: approved production rules (D02-D04, production-1) ---
+
+const { productionRules, productionEngine, productionExpeditionOutcome, productionValidator } =
+  require("../game/production-rules.ts");
+const { createRunEngine: createEngineForTest } = require("../game/run.ts");
+
+function syntheticMountain() {
+  const base = fixtureMountain(date);
+  const sources = [{ label: "Synthetic production test source" }];
+  const recall = (id, category, prefix) => ({ kind: "recall", id, category, sources, format: "bounded",
+    prompt: `Name the synthetic ${category} register.`,
+    answers: Array.from({ length: 16 }, (_, i) => ({ id: `${id}-a${i + 1}`, text: `${prefix}${i + 1}`,
+      aliases: i === 0 ? [`Mount ${prefix}1`] : [] })) });
+  const impossible = (id, category, prefix) => ({ kind: "impossible", id, category, sources,
+    prompt: `Synthetic ${category} question?`,
+    options: [
+      { id: `${prefix}-correct`, text: "Correct peak", classification: "correct", explanation: "Correct explanation." },
+      { id: `${prefix}-plausible`, text: "Plausible peak", classification: "plausibleWrong", explanation: "Plausible explanation." },
+      { id: `${prefix}-impossible`, text: "Impossible peak", classification: "impossible", explanation: "Impossible explanation." },
+    ] });
+  return { ...base, version: "synthetic-production-test-1", publication: "published", stages: {
+    impossible: [impossible("synth-base-a", "Synthetic trails", "a"), impossible("synth-base-b", "Synthetic weather", "b")],
+    recall: [recall("synth-ridge-a", "Synthetic north register", "North"), recall("synth-ridge-b", "Synthetic south register", "South")],
+    finalFive: { kind: "finalFive", id: "synth-summit", category: "Synthetic summit", sources,
+      prompt: "Synthetic summit register.",
+      statements: Array.from({ length: 10 }, (_, i) => ({ id: `S${i + 1}`,
+        text: `Synthetic statement ${i + 1} is recorded in the register.`, true: i < 5,
+        explanation: `Synthetic explanation ${i + 1}.` })) },
+  } };
+}
+function prodAttempt(mountain = syntheticMountain()) {
+  return run(productionRules, productionEngine(mountain));
+}
+function prodOpenBase(attempt, mode = "standard") {
+  attempt.send({ type: "start", mode });
+  attempt.send({ type: "choose", challenge: "synth-base-a" });
+  assert.equal(attempt.state.phase, "countdown");
+  const opensAt = attempt.state.opensAt;
+  attempt.send({ type: "present" }, 3000);
+  assert.equal(attempt.state.phase, "active");
+  assert.equal(attempt.state.deadline, opensAt + 20_000);
+  assert.equal(attempt.state.expiresAt, opensAt + 900_000);
+  return opensAt;
+}
+function prodAnswer(attempt, option) {
+  return attempt.send({ type: "answer", challenge: "synth-base-a", option });
+}
+function prodOpenRidge(attempt, baseOption = "a-correct") {
+  prodAnswer(attempt, baseOption);
+  assert.equal(attempt.state.phase, "resolved");
+  attempt.send({ type: "continue" });
+  finishVisual(attempt);
+  assert.deepEqual([attempt.state.phase, attempt.state.stage], ["category", "recall"]);
+  attempt.send({ type: "choose", challenge: "synth-ridge-a" });
+  assert.equal(attempt.state.phase, "countdown");
+  // Independently captured opening timestamp, recorded before the opening
+  // tick: the deadline must be exactly this plus the approved 60,000ms.
+  const opensAt = attempt.state.opensAt;
+  attempt.send({ type: "tick" }, 3000);
+  assert.deepEqual([attempt.state.phase, attempt.state.stage], ["active", "recall"]);
+  assert.equal(attempt.time, opensAt);
+  assert.equal(attempt.state.deadline, opensAt + 60_000);
+  return { opensAt, deadline: attempt.state.deadline };
+}
+function prodDraftRidge(attempt, guesses) {
+  return draft(attempt, { kind: "recall", guesses });
+}
+function prodOpenSummit(attempt) {
+  attempt.send({ type: "continue" });
+  finishVisual(attempt);
+  assert.equal(attempt.state.phase, "summitIntro");
+  attempt.send({ type: "beginSummit" });
+  assert.equal(attempt.state.phase, "countdown");
+  // Independently captured opening timestamp (the countdown's opensAt,
+  // recorded before the opening tick). The actual deadline must equal it
+  // plus 45,000ms base plus the committed Rope bonus, so the 3,000ms
+  // countdown itself is excluded from answer time. Covers 45,000ms with
+  // no Rope, 60,000ms at maximum Rope, and partial-Rope durations.
+  const opensAt = attempt.state.opensAt;
+  const rope = attempt.state.results.find((r) => r.stage === "recall")?.ropeSeconds ?? 0;
+  attempt.send({ type: "tick" }, 3000);
+  assert.deepEqual([attempt.state.phase, attempt.state.stage], ["active", "finalFive"]);
+  assert.equal(attempt.time, opensAt);
+  assert.equal(attempt.state.deadline, opensAt + 45_000 + rope * 1000);
+  return rope;
+}
+function prodFinishSummit(attempt) {
+  attempt.send({ type: "continue" });
+  if (attempt.state.phase === "visual") finishVisual(attempt);
+}
+
+test("production rules are pinned, versioned and universal in every mode from presentation", () => {
+  assert.equal(productionRules.version, "production-1");
+  assert.equal(productionRules.countdownMs, 3000);
+  assert.deepEqual(productionRules.attempt, { starts: "firstTimedChallenge",
+    durationMs: { standard: 900_000, extended: 900_000, untimed: 900_000 } });
+  for (const mode of ["standard", "extended", "untimed"]) {
+    assert.deepEqual(productionRules.timeMs[mode], { impossible: 20_000, recall: 60_000, finalFive: 45_000 });
+    assert.equal(productionRules.ridge.ropeSeconds[mode], 15);
+  }
+  assert.deepEqual(productionRules.altitude, { start: 0, minimum: 0, maximum: 10_000,
+    ridge: { gain: 600, loss: 300, floor: "stageStart" }, summit: { gain: 640, loss: 320, floor: "stageStart" } });
+  assert.deepEqual(productionRules.base, { interaction: "immediate", plausiblePass: true,
+    correctAltitude: 800, plausibleAltitude: 100 });
+  assert.equal("correctScore" in productionRules.base, false);
+  assert.deepEqual(productionRules.ridge, { cap: 10, passNet: 5, penalty: 1,
+    ropeSeconds: { standard: 15, extended: 15, untimed: 15 } });
+  assert.deepEqual(productionRules.summit, { cap: 5, passNet: 3, penalty: 1 });
+  assert.deepEqual(validateMountain(syntheticMountain()), []);
+
+  // Every legacy mode identifier starts and times identically; waiting
+  // through category/countdown consumes neither stage nor overall time.
+  for (const mode of ["standard", "extended", "untimed"]) {
+    const attempt = prodAttempt();
+    attempt.send({ type: "start", mode });
+    assert.equal(attempt.state.expiresAt, null);
+    attempt.send({ type: "choose", challenge: "synth-base-a" }, 60_000);
+    assert.equal(attempt.state.expiresAt, null);
+    const presentedAt = attempt.time + 3000;
+    attempt.send({ type: "present" }, 3000);
+    assert.equal(attempt.state.mode, mode);
+    assert.equal(attempt.state.deadline - presentedAt, 20_000);
+    assert.equal(attempt.state.expiresAt - presentedAt, 900_000);
+  }
+  // An invalid mode identifier is rejected without starting a run.
+  const invalid = prodAttempt();
+  invalid.send({ type: "start", mode: "bogus" });
+  assert.equal(invalid.state.phase, "intro");
+  assert.equal(invalid.saved.journal.entries.length, 0);
+});
+
+test("production Base classifications earn exact altitude, score null, and lock once", () => {
+  const cases = [
+    ["a-correct", 800, true, "correct"],
+    ["a-plausible", 100, true, "plausibleWrong"],
+  ];
+  for (const [option, altitude, passed, classification] of cases) {
+    const attempt = prodAttempt();
+    prodOpenBase(attempt);
+    prodAnswer(attempt, option);
+    assert.equal(attempt.state.result.passed, passed);
+    assert.equal(attempt.state.result.score, null);
+    assert.equal(attempt.state.altitude, altitude);
+    assert.equal(attempt.state.result.entries[0].classification, classification);
+    const savedAfterLock = attempt.saved;
+    assert.deepEqual(prodAnswer(attempt, "a-impossible"), []);
+    assert.equal(attempt.saved, savedAfterLock);
+    assert.equal(attempt.state.results.length, 1);
+    attempt.send({ type: "continue" });
+    finishVisual(attempt);
+    assert.deepEqual([attempt.state.phase, attempt.state.stage], ["category", "recall"]);
+  }
+  const impossible = prodAttempt();
+  prodOpenBase(impossible);
+  prodAnswer(impossible, "a-impossible");
+  assert.deepEqual([impossible.state.phase, impossible.state.outcome, impossible.state.altitude],
+    ["complete", "failed", 0]);
+  assert.equal(impossible.state.results[0].score, null);
+  assert.equal(productionExpeditionOutcome(impossible.state), "expedition-ended");
+
+  const timedOut = prodAttempt();
+  prodOpenBase(timedOut);
+  timedOut.send({ type: "tick" }, 20_000);
+  assert.deepEqual([timedOut.state.phase, timedOut.state.outcome, timedOut.state.altitude],
+    ["complete", "failed", 0]);
+  assert.deepEqual(timedOut.state.results[0].entries, []);
+  assert.equal(timedOut.state.results[0].timedOut, true);
+  assert.equal(timedOut.state.results[0].score, null);
+});
+
+test("production Ridge net, altitude floor, duplicates and Rope match the approved table", () => {
+  const north = (n) => Array.from({ length: n }, (_, i) => `North${i + 1}`);
+  const scenarios = [
+    { name: "five correct early caps Rope", guesses: north(5), advance: 10_000, gain: 3000, pass: true, rope: 15 },
+    { name: "Rope floors remaining seconds", guesses: north(5), advance: 47_001, gain: 3000, pass: true, rope: 12 },
+    { name: "sub-second remaining earns zero Rope", guesses: north(5), advance: 59_500, gain: 3000, pass: true, rope: 0 },
+    { name: "four correct fails but keeps altitude", guesses: north(4), advance: 0, gain: 2400, pass: false, rope: 0 },
+    { name: "six correct one wrong passes at net five", guesses: [...north(6), "Bogus1"], advance: 0, gain: 3300, pass: true, rope: 15 },
+    { name: "alias duplicate occupies a slot for neither reward nor penalty",
+      guesses: [...north(5), "Mount North1", "Bogus1"], advance: 0, gain: 2700, pass: false, rope: 0 },
+    { name: "negative net floors stage gain at zero", guesses: ["Bogus1", "Bogus2", "Bogus3"], advance: 0, gain: 0, pass: false, rope: 0 },
+    { name: "ten correct reaches the Ridge maximum without auto-locking", guesses: north(10), advance: 0, gain: 6000, pass: true, rope: 15 },
+  ];
+  for (const scenario of scenarios) {
+    const attempt = prodAttempt();
+    prodOpenBase(attempt);
+    prodOpenRidge(attempt);
+    prodDraftRidge(attempt, scenario.guesses);
+    assert.equal(attempt.state.phase, "active", scenario.name);
+    lock(attempt, scenario.advance);
+    const { result } = attempt.state;
+    assert.equal(result.timedOut, false, scenario.name);
+    assert.equal(result.passed, scenario.pass, scenario.name);
+    assert.equal(result.ropeSeconds, scenario.rope, scenario.name);
+    assert.equal(result.to - result.from, scenario.gain, scenario.name);
+    assert.equal(attempt.state.altitude, 800 + scenario.gain, scenario.name);
+    if (scenario.name.includes("alias duplicate"))
+      assert.ok(result.entries.some((entry) => entry.classification === "duplicate"), scenario.name);
+    // Repeated Lock never duplicates scoring.
+    const saved = attempt.saved;
+    assert.deepEqual(lock(attempt), []);
+    assert.equal(attempt.saved, saved);
+    if (!scenario.pass) {
+      attempt.send({ type: "continue" });
+      if (attempt.state.phase === "visual") finishVisual(attempt);
+      assert.deepEqual([attempt.state.phase, attempt.state.outcome], ["complete", "failed"], scenario.name);
+      assert.equal(attempt.state.altitude, 800 + scenario.gain, scenario.name);
+      assert.equal(productionExpeditionOutcome(attempt.state), "expedition-ended", scenario.name);
+    }
+  }
+
+  // Timeout scores the authoritative saved draft, banks zero Rope, and the
+  // passed Summit timer then runs at its 45-second base.
+  const timed = prodAttempt();
+  prodOpenBase(timed);
+  prodOpenRidge(timed);
+  prodDraftRidge(timed, north(5));
+  timed.send({ type: "tick" }, 60_000);
+  assert.equal(timed.state.result.timedOut, true);
+  assert.equal(timed.state.result.passed, true);
+  assert.equal(timed.state.result.ropeSeconds, 0);
+  assert.equal(timed.state.altitude, 3800);
+  assert.equal(prodOpenSummit(timed), 0);
+
+  // Empty timeout and empty manual Lock both fail with zero gain.
+  for (const useTimeout of [true, false]) {
+    const empty = prodAttempt();
+    prodOpenBase(empty);
+    prodOpenRidge(empty);
+    if (useTimeout) empty.send({ type: "tick" }, 60_000); else lock(empty);
+    assert.equal(empty.state.result.passed, false);
+    assert.equal(empty.state.result.score, 0);
+    assert.equal(empty.state.altitude, 800);
+    assert.deepEqual(empty.state.result.entries, []);
+  }
+});
+
+test("production Summit boundaries, altitude floor and Rope timers match the approved table", () => {
+  const reachSummit = (ropeAdvance) => {
+    const attempt = prodAttempt();
+    prodOpenBase(attempt);
+    prodOpenRidge(attempt);
+    prodDraftRidge(attempt, ["North1", "North2", "North3", "North4", "North5"]);
+    if (ropeAdvance === "timeout") attempt.send({ type: "tick" }, 60_000); else lock(attempt, ropeAdvance);
+    assert.equal(attempt.state.result.passed, true);
+    const rope = prodOpenSummit(attempt);
+    return { attempt, rope };
+  };
+  assert.equal(reachSummit(10_000).rope, 15);
+  assert.equal(reachSummit(47_001).rope, 12);
+  assert.equal(reachSummit("timeout").rope, 0);
+
+  const cases = [
+    [["S1", "S2", "S3", "S4", "S5"], 3200, true],
+    [["S1", "S2", "S3", "S4", "S6"], 2240, true],
+    [["S1", "S2", "S3", "S4"], 2560, true],
+    [["S1", "S2", "S3"], 1920, true],
+    [["S1", "S2", "S3", "S6"], 1600, false],
+    [["S1", "S2", "S3", "S6", "S7"], 1280, false],
+    [["S1", "S2"], 1280, false],
+    [["S6", "S7"], 0, false],
+  ];
+  for (const [selections, gain, pass] of cases) {
+    const { attempt } = reachSummit(10_000);
+    draft(attempt, { kind: "finalFive", statements: selections });
+    assert.equal(attempt.state.phase, "active", selections.join(","));
+    lock(attempt);
+    assert.equal(attempt.state.result.passed, pass, selections.join(","));
+    assert.equal(attempt.state.result.to - attempt.state.result.from, gain, selections.join(","));
+    assert.equal(attempt.state.altitude, 3800 + gain, selections.join(","));
+    prodFinishSummit(attempt);
+    assert.equal(attempt.state.outcome, pass ? "succeeded" : "failed", selections.join(","));
+    assert.equal(attempt.state.altitude, 3800 + gain, selections.join(","));
+  }
+
+  // Saved selections score on timeout; an empty timeout fails at zero gain.
+  const timed = reachSummit(10_000).attempt;
+  draft(timed, { kind: "finalFive", statements: ["S2", "S6"] });
+  timed.send({ type: "tick" }, timed.state.deadline - timed.time);
+  assert.equal(timed.state.result.timedOut, true);
+  assert.equal(timed.state.result.to - timed.state.result.from, 320);
+  const emptyTimed = reachSummit(10_000).attempt;
+  emptyTimed.send({ type: "tick" }, emptyTimed.state.deadline - emptyTimed.time);
+  assert.deepEqual(emptyTimed.state.result.entries, []);
+  assert.equal(emptyTimed.state.altitude, 3800);
+  assert.equal(emptyTimed.state.result.passed, false);
+});
+
+test("production minimum and perfect expeditions, expiry precedence and terminal presentation", () => {
+  const completeSummit = (attempt, selections) => {
+    draft(attempt, { kind: "finalFive", statements: selections });
+    lock(attempt);
+    prodFinishSummit(attempt);
+  };
+  // Minimum successful expedition: 100 + 3,000 + 1,920 = 5,020 (< 10,000).
+  const minimum = prodAttempt();
+  prodOpenBase(minimum);
+  prodOpenRidge(minimum, "a-plausible");
+  prodDraftRidge(minimum, ["North1", "North2", "North3", "North4", "North5"]);
+  lock(minimum);
+  prodOpenSummit(minimum);
+  completeSummit(minimum, ["S1", "S2", "S3"]);
+  assert.deepEqual([minimum.state.outcome, minimum.state.altitude], ["succeeded", 5020]);
+  assert.equal(productionExpeditionOutcome(minimum.state), "summit-conquered");
+
+  // Perfect expedition: 800 + 6,000 + 3,200 = 10,000.
+  const perfect = prodAttempt();
+  prodOpenBase(perfect);
+  prodOpenRidge(perfect);
+  prodDraftRidge(perfect, Array.from({ length: 10 }, (_, i) => `North${i + 1}`));
+  lock(perfect);
+  prodOpenSummit(perfect);
+  completeSummit(perfect, ["S1", "S2", "S3", "S4", "S5"]);
+  assert.deepEqual([perfect.state.outcome, perfect.state.altitude], ["succeeded", 10_000]);
+  assert.equal(productionExpeditionOutcome(perfect.state), "perfect-expedition");
+
+  // Overall expiry before the Summit stage can be reached: the Ridge
+  // timeout result commits first (exactly once), then the run expires.
+  const expiring = prodAttempt();
+  prodOpenBase(expiring);
+  prodOpenRidge(expiring);
+  prodDraftRidge(expiring, ["North1", "North2", "North3", "North4", "North5"]);
+  expiring.send({ type: "tick" }, expiring.state.expiresAt - expiring.time);
+  assert.deepEqual([expiring.state.phase, expiring.state.outcome, expiring.state.altitude],
+    ["complete", "abandoned", 3800]);
+  assert.equal(expiring.state.results.length, 2);
+  assert.equal(expiring.state.results[1].timedOut, true);
+  assert.equal(productionExpeditionOutcome(expiring.state), "expedition-expired");
+
+  // Coincident stage/overall deadlines: stage resolves first; a passing
+  // Ridge would advance, so the expired window then abandons the run.
+  const coinc = prodAttempt();
+  const baseOpens = prodOpenBase(coinc);
+  prodAnswer(coinc, "a-correct");
+  coinc.send({ type: "continue" });
+  finishVisual(coinc);
+  const expiresAt = baseOpens + 900_000;
+  coinc.send({ type: "choose", challenge: "synth-ridge-a" }, expiresAt - 63_000 - coinc.time);
+  coinc.send({ type: "tick" }, 3000);
+  assert.equal(coinc.state.deadline, expiresAt);
+  prodDraftRidge(coinc, ["North1", "North2", "North3", "North4", "North5"]);
+  coinc.send({ type: "tick" }, 60_000);
+  assert.deepEqual([coinc.state.phase, coinc.state.outcome, coinc.state.altitude],
+    ["complete", "abandoned", 3800]);
+  assert.equal(coinc.state.results[1].timedOut, true);
+  assert.equal(coinc.state.results.length, 2);
+
+  // Coincident deadlines where the stage resolution is terminal (Ridge
+  // fails): the determined failure stands instead of expiry.
+  const coincFail = prodAttempt();
+  const failBaseOpens = prodOpenBase(coincFail);
+  prodAnswer(coincFail, "a-correct");
+  coincFail.send({ type: "continue" });
+  finishVisual(coincFail);
+  const failExpires = failBaseOpens + 900_000;
+  coincFail.send({ type: "choose", challenge: "synth-ridge-a" }, failExpires - 63_000 - coincFail.time);
+  coincFail.send({ type: "tick" }, 3000);
+  assert.equal(coincFail.state.deadline, failExpires);
+  prodDraftRidge(coincFail, ["Bogus1"]);
+  coincFail.send({ type: "tick" }, 60_000);
+  assert.equal(coincFail.state.phase, "resolved");
+  assert.equal(coincFail.state.result.passed, false);
+  coincFail.send({ type: "continue" });
+  assert.deepEqual([coincFail.state.phase, coincFail.state.outcome, coincFail.state.altitude],
+    ["complete", "failed", 800]);
+  assert.equal(productionExpeditionOutcome(coincFail.state), "expedition-ended");
+
+  // A terminal outcome determined before expiry finishes presentation even
+  // when its visual completion lands after the overall deadline.
+  const terminal = prodAttempt();
+  prodOpenBase(terminal);
+  prodOpenRidge(terminal, "a-plausible");
+  prodDraftRidge(terminal, ["North1", "North2", "North3", "North4", "North5"]);
+  lock(terminal);
+  prodOpenSummit(terminal);
+  draft(terminal, { kind: "finalFive", statements: ["S1", "S2", "S3"] });
+  lock(terminal);
+  terminal.send({ type: "continue" });
+  assert.equal(terminal.state.phase, "visual");
+  terminal.send({ type: "visualDone", id: terminal.state.request.id },
+    terminal.state.expiresAt - terminal.time + 1000);
+  assert.deepEqual([terminal.state.phase, terminal.state.outcome, terminal.state.altitude],
+    ["complete", "succeeded", 5020]);
+});
+
+test("production overall expiry strictly before the Ridge deadline expires without scoring the draft", () => {
+  const attempt = prodAttempt();
+  const baseOpens = prodOpenBase(attempt);
+  const expiresAt = baseOpens + 900_000;
+  prodAnswer(attempt, "a-correct");
+  assert.equal(attempt.state.altitude, 800);
+  attempt.send({ type: "continue" });
+  finishVisual(attempt);
+  // Ridge opens late: its 60,000ms deadline lands strictly after expiry.
+  attempt.send({ type: "choose", challenge: "synth-ridge-a" }, expiresAt - 30_000 - attempt.time);
+  assert.equal(attempt.state.phase, "countdown");
+  const opensAt = attempt.state.opensAt;
+  assert.equal(opensAt, expiresAt - 27_000);
+  attempt.send({ type: "tick" }, 3000);
+  assert.equal(attempt.time, opensAt);
+  assert.equal(attempt.state.deadline, opensAt + 60_000);
+  assert.ok(attempt.state.deadline > expiresAt, "Ridge deadline is strictly after overall expiry");
+  // A qualifying saved draft exists, but expiry arrives first.
+  prodDraftRidge(attempt, ["North1", "North2", "North3", "North4", "North5"]);
+  assert.deepEqual(attempt.state.draft.guesses, ["North1", "North2", "North3", "North4", "North5"]);
+  attempt.send({ type: "tick" }, expiresAt - attempt.time);
+  assert.equal(attempt.time, expiresAt);
+  assert.deepEqual([attempt.state.phase, attempt.state.outcome, attempt.state.altitude],
+    ["complete", "abandoned", 800]);
+  assert.equal(attempt.state.results.length, 1);
+  assert.equal(attempt.state.results[0].stage, "impossible");
+  assert.equal(attempt.state.results[0].to, 800);
+  assert.equal(productionExpeditionOutcome(attempt.state), "expedition-expired");
+  // Repeated ticks, late Lock and late drafts cannot alter the outcome.
+  const settledSaved = attempt.saved;
+  attempt.send({ type: "tick" }, 1000);
+  assert.equal(attempt.saved, settledSaved);
+  assert.deepEqual(lock(attempt), []);
+  assert.equal(attempt.saved, settledSaved);
+  assert.deepEqual(prodDraftRidge(attempt, ["North6"]), []);
+  assert.equal(attempt.saved, settledSaved);
+  assert.equal(attempt.state.results.length, 1);
+  // Journal restoration preserves the expired outcome and committed altitude.
+  const restored = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+  assert.notEqual(restored, undefined);
+  assert.deepEqual(restored.state, attempt.state);
+});
+
+test("production journals restore at every stage and legacy journals replay unchanged", () => {
+  const attempt = prodAttempt();
+  const restoreHere = () => {
+    const restored = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+    assert.notEqual(restored, undefined);
+    assert.deepEqual(restored.state, attempt.state);
+    assert.equal(restored.journal.rules, "production-1");
+    return restored;
+  };
+  prodOpenBase(attempt);
+  restoreHere();
+  prodOpenRidge(attempt);
+  prodDraftRidge(attempt, ["North1", "North2", "North3", "North4", "North5"]);
+  restoreHere();
+  lock(attempt);
+  restoreHere();
+  prodOpenSummit(attempt);
+  draft(attempt, { kind: "finalFive", statements: ["S1"] });
+  restoreHere();
+  lock(attempt);
+  const resolvedResults = attempt.state.results;
+  restoreHere();
+  assert.deepEqual(restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine).state.results, resolvedResults);
+
+  // Version pinning: the same Mountain under fixture rules neither restores
+  // a production journal nor is restored by a production engine.
+  const synth = syntheticMountain();
+  const prodEngine = productionEngine(synth);
+  const fixtureEngine = createEngineForTest(synth, fixtureRules, fixtureValidator);
+  const fixtureAttempt = run(fixtureRules, fixtureEngine);
+  fixtureAttempt.send({ type: "start", mode: "standard" });
+  fixtureAttempt.send({ type: "choose", challenge: synth.stages.impossible[0].id });
+  fixtureAttempt.send({ type: "tick" }, 3000);
+  assert.equal(restoreRun(JSON.stringify(attempt.saved.journal), fixtureEngine), undefined);
+  assert.equal(restoreRun(JSON.stringify(fixtureAttempt.saved.journal), prodEngine), undefined);
+  assert.equal(restoreRun(JSON.stringify(fixtureAttempt.saved.journal), fixtureEngine).journal.rules, "fixture-rules-2");
+
+  // Historical fixture and official Base journals still replay identically
+  // under their own engines (full legacy coverage remains in the suite).
+  const legacyFixture = run();
+  openBase(legacyFixture);
+  draft(legacyFixture, { kind: "impossible", option: "east" });
+  lock(legacyFixture);
+  assert.deepEqual(restoreRun(JSON.stringify(legacyFixture.saved.journal), legacyFixture.engine).state,
+    legacyFixture.state);
+  const official = officialRun();
+  assert.deepEqual(restoreRun(JSON.stringify(official.attempt.saved.journal), official.attempt.engine).state,
+    official.attempt.state);
+  assert.equal(official.attempt.saved.journal.rules, "base-camp-2.1");
+});
+
 test("chainDraftOperation only rewrites observations targeting a pending link", () => {
   const { chainDraftOperation } = require("../components/use-daily-run.ts");
   const predecessor = { kind: "editGuess", id: "x", from: "Pine", to: "Oak", rev: "rev-pine", nextRev: "rev-oak", operationId: "op-1" };

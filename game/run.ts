@@ -10,7 +10,9 @@ export type Rules = {
   attempt: { starts: "run" | "firstTimedChallenge"; durationMs: Record<Mode, number | null> };
   timeMs: Record<Mode, Record<Stage, number | null>>;
   altitude: { start: number; minimum: number; maximum: number; ridge: AltitudeRule; summit: AltitudeRule | null };
-  base: { interaction?: "immediate"; plausiblePass: boolean; correctScore: number; plausibleScore: number;
+  // Production rules omit the legacy Base scores: a Base result then reports
+  // score null (altitude is the authoritative outcome, no aggregate score).
+  base: { interaction?: "immediate"; plausiblePass: boolean; correctScore?: number; plausibleScore?: number;
     correctAltitude: number; plausibleAltitude: number };
   ridge: { cap: number; passNet: number; penalty: number; ropeSeconds: Record<Mode, number> };
   summit: { cap: number; passNet: number; penalty: number };
@@ -111,7 +113,8 @@ export function createRunEngine(mountain: PlayableMountain, rules: Rules | BaseC
     if (stage === "impossible") {
       const plausible = entries[0]?.classification === "plausibleWrong";
       passed = correct > 0 || (plausible && rules.base.plausiblePass);
-      if ("correctScore" in rules.base) score = correct ? rules.base.correctScore : plausible ? rules.base.plausibleScore : 0;
+      if ("correctScore" in rules.base && rules.base.correctScore !== undefined)
+        score = correct ? rules.base.correctScore : plausible ? rules.base.plausibleScore ?? 0 : 0;
       delta = correct ? rules.base.correctAltitude : plausible && passed ? rules.base.plausibleAltitude : 0;
     } else if (stage === "recall" && rules.ridge) {
       score = Math.max(0, correct - wrong * rules.ridge.penalty);
@@ -181,7 +184,12 @@ export function createRunEngine(mountain: PlayableMountain, rules: Rules | BaseC
         return { state, events };
       }
 
-      if (state.phase === "intro" && action.type === "start" && (!immediateBase || action.mode !== "untimed")) {
+      if (state.phase === "intro" && action.type === "start" &&
+        (action.mode === "standard" || action.mode === "extended" || action.mode === "untimed") &&
+        // Legacy immediate Base rejects untimed starts (no timed presentation);
+        // rules that give the untimed identifier real durations (the universal
+        // production mode) may start with it and behave identically.
+        (!immediateBase || action.mode !== "untimed" || rules.timeMs[action.mode].impossible !== null)) {
         state = { phase: "category", stage: "impossible", mode: action.mode, startedAt: now,
           expiresAt: rules.attempt.starts === "run" ? attemptDeadline(action.mode, now) : null,
           altitude: clampAltitude(rules.altitude.start), results: [] };
