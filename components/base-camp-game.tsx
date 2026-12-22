@@ -40,7 +40,7 @@ function AnswerReveal({ question, result }: { question: Impossible; result: Stag
 
 export function BaseCampGame({ mountain }: { mountain: BaseCampMountain }) {
   const engine = useMemo(() => baseCampEngine(mountain), [mountain]);
-  const { state, status, send, now } = useDailyRun(engine);
+  const { state, status, send, now, recover } = useDailyRun(engine);
   const [mode, setMode] = useState<Mode>("standard");
   const [pending, setPending] = useState<string>();
   const [skip, setSkip] = useState<string>();
@@ -53,7 +53,12 @@ export function BaseCampGame({ mountain }: { mountain: BaseCampMountain }) {
   const fixture = mountain.publication === "fixture";
   let panel: ReactNode;
 
-  if (status === "incompatible" || status === "memory" && !fixture) {
+  if (status === "recovery") {
+    panel = <ScenePanel stage="impossible" title="Saved attempt needs review">
+      <p>The saved attempt was removed. Reload to check the latest saved attempt before continuing.</p>
+      <button className="daily-primary" type="button" onClick={() => { void recover(); }}>Reload saved attempt</button>
+    </ScenePanel>;
+  } else if (status === "incompatible" || status === "memory" && !fixture) {
     panel = <ScenePanel stage="impossible" title="Saved attempt unavailable">
       <p>{status === "memory" ? "DailyPeak needs browser storage to keep your daily attempt and its deadline."
         : "This Daily Mountain’s saved attempt could not be restored."}</p>
@@ -66,7 +71,7 @@ export function BaseCampGame({ mountain }: { mountain: BaseCampMountain }) {
         <option value="standard">Standard · {baseCampRules.timeMs.standard.impossible / 1000} s</option>
         <option value="extended">Accessibility · {baseCampRules.timeMs.extended.impossible / 1000} s</option>
       </select></label>
-      <button type="button" className="daily-primary" disabled={status === "loading"} onClick={() => send({ type: "start", mode })}>Begin climb</button>
+      <button type="button" className="daily-primary" disabled={status === "loading"} onClick={() => send({ type: "start", mode })}>Begin</button>
     </ScenePanel>;
   } else if (state.phase === "category" && state.stage === "impossible") {
     panel = <ScenePanel stage="impossible" title="Choose your trail" focus>
@@ -78,27 +83,33 @@ export function BaseCampGame({ mountain }: { mountain: BaseCampMountain }) {
       <Timer deadline={state.opensAt} now={now} countdown />
     </ScenePanel>;
   } else if (state.phase === "active" && question) {
-    panel = <ScenePanel stage="impossible" title={question.prompt} focus>
-      {!pending && <Timer deadline={state.deadline} now={now} />}
+    panel = <ScenePanel stage="impossible" title={question.prompt} focus
+      meta={!pending && <Timer deadline={state.deadline} now={now} />}>
       <div className="daily-choices" role="group" aria-label="Answer options">{question.options.map((option) =>
         <button key={option.id} type="button" disabled={pending !== undefined} onClick={() => {
           if (captured.current) return;
           captured.current = true;
           setPending(option.id);
-          send({ type: "answer", challenge: question.id, option: option.id });
+          // Pending is reported separately from success: the answer is only
+          // ever announced through the resolved result after the engine has
+          // accepted it, never as locked before acknowledgement.
+          void send({ type: "answer", challenge: question.id, option: option.id }).then((outcome) => {
+            if (outcome !== "accepted") {
+              captured.current = false;
+              setPending(undefined);
+            }
+          });
         }}>{option.text}</button>)}</div>
-      {pending && <p role="status">Answer locked.</p>}
+      {pending && <p role="status">Sending answer…</p>}
     </ScenePanel>;
   } else if (state.phase === "resolved" && question) {
     panel = <ScenePanel stage="impossible" title="The climb continues" focus>
       <AnswerReveal question={question} result={state.result} />
-      <button className="daily-primary" type="button" onClick={() => send({ type: "continue" })}>Climb to Ridge</button>
+      <button className="daily-primary" type="button" onClick={() => send({ type: "continue" })}>Continue</button>
     </ScenePanel>;
   } else if (state.phase === "visual") {
-    panel = <div className="daily-transition">
-      <p role="status">Climbing to Ridge</p>
-      <button type="button" onClick={() => setSkip(state.request.id)}>Skip ascent</button>
-    </div>;
+    panel = <button type="button" className="reveal-skip daily-skip"
+      onClick={() => setSkip(state.request.id)}>Skip ascent</button>;
   } else if (state.phase === "category" && state.stage === "recall") {
     panel = <ScenePanel stage="recall" title="You’ve reached Ridge" focus>
       <p>Earned altitude {metres(state.altitude)}. Ridge category selection will be available when Recall opens.</p>
@@ -110,8 +121,8 @@ export function BaseCampGame({ mountain }: { mountain: BaseCampMountain }) {
     </ScenePanel>;
   }
 
-  return <DailyShell daily={mountain} fixture={fixture} scene={<DailyMountainScene daily={mountain} altitude={altitude}
-    request={request} skip={skip} onDone={finish} succeeded={false} prepareDestinations={destinations} />}>
+  return <DailyShell daily={mountain} fixture={fixture} traversal={state.phase === "visual"} scene={<DailyMountainScene daily={mountain} altitude={altitude}
+    request={request} skip={skip} onDone={finish} succeeded={false} prepareDestinations={destinations} entry={state.phase === "intro"} />}>
     {panel}
   </DailyShell>;
 }

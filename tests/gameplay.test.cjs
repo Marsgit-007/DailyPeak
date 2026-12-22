@@ -822,7 +822,17 @@ test("Summit fixture is a self-contained ten-statement exercise with five preser
   assert.ok(!summit.prompt.includes("A–E") && !summit.prompt.includes("F–J"));
   assert.ok(!summit.prompt.includes("camps A") && !summit.prompt.includes("Camp A is open"));
   for (const { id } of summit.statements) assert.ok(summit.prompt.includes(`Camp ${id} `), `prompt evidences Camp ${id}`);
-  for (const statement of summit.statements) assert.ok(statement.text.trim() && statement.explanation.trim());
+  assert.equal(new Set(summit.statements.map(item => item.text)).size, 10);
+  for (const item of summit.statements) {
+    assert.ok(item.text.length > 60 && item.explanation.length > 40, item.id);
+    assert.ok(!summit.prompt.includes(item.text), item.id);
+    if (!item.true) assert.match(item.explanation, /chained shut|padlocked shut/);
+  }
+  const first = summit.statements[0];
+  assert.match(first.text, /path to the col was clear/);
+  assert.doesNotMatch(first.text, /stayed/);
+  assert.match(first.explanation, /visitors reported a clear path to the col/);
+  assert.match(summit.prompt, /clear path to the col/);
   // No answer-filling Summit controls remain in active play.
   const game = fs.readFileSync(require.resolve("../components/daily-game.tsx"), "utf8");
   assert.ok(!game.includes("Successful Summit sample") && !game.includes("Failed Summit sample"));
@@ -1196,6 +1206,8 @@ test("SummitResult component reveals each entry through its actual buttons befor
     assert.ok(!frame.buttons.some((button) => button.text === "Continue"), frame.text);
   };
   const question = mountain.stages.finalFive;
+  const statementText = (id) => question.statements.find((statement) => statement.id === id).text;
+  const statementExplanation = (id) => question.statements.find((statement) => statement.id === id).explanation;
 
   // Single selection: E is revealed individually first; the summary (with
   // Continue) appears only after a separate Show result click.
@@ -1208,17 +1220,17 @@ test("SummitResult component reveals each entry through its actual buttons befor
   assert.deepEqual(singleSession.frames.map((frame) => frame.buttons.map((button) => button.text)),
     [["Reveal next statement"], ["Show result"], ["Continue"]]);
   assert.ok(singleSession.frames[0].text.includes("0 of 1 revealed"));
-  assert.ok(!singleSession.frames[0].text.includes("Camp E is open."));
+  assert.ok(!singleSession.frames[0].text.includes(statementText("E")));
   assert.ok(singleSession.frames[1].text.includes("1 of 1 revealed"));
-  assert.ok(singleSession.frames[1].text.includes("Camp E is open."));
+  assert.ok(singleSession.frames[1].text.includes(statementText("E")));
   assert.ok(singleSession.frames[1].text.includes("Correct"));
-  assert.ok(singleSession.frames[1].text.includes("Camp E is logged as open."));
+  assert.ok(singleSession.frames[1].text.includes(statementExplanation("E")));
   // One live region only: progress, then the newly revealed correct entry,
   // then the failed qualification and net at the summary.
   singleSession.frames.forEach((frame) => assert.equal(frame.live.length, 1));
   assert.deepEqual(singleSession.frames.map((frame) => frame.live[0]), [
     "0 of 1 revealed",
-    "1 of 1 revealed: Camp E is open. Correct",
+    `1 of 1 revealed: ${statementText("E")} Correct`,
     "This stage ended the climb. Net score 1.",
   ]);
   singleSession.frames.slice(0, 2).forEach(assertNoSummary);
@@ -1227,7 +1239,7 @@ test("SummitResult component reveals each entry through its actual buttons befor
   assert.ok(singleSummary.includes("Earned altitude"));
   assert.ok(singleSummary.includes("Net score 1"));
   assert.ok(singleSummary.includes("Truth key"));
-  assert.ok(singleSummary.includes("Camp F is open.") && singleSummary.includes("False"));
+  assert.ok(singleSummary.includes(statementText("F")) && singleSummary.includes("False"));
   singleSession.frames[2].buttons[0].onClick();
   assert.equal(singleSession.continueCalls.length, 1);
 
@@ -1242,23 +1254,23 @@ test("SummitResult component reveals each entry through its actual buttons befor
   assert.deepEqual(multipleSession.frames.map((frame) => frame.buttons.map((button) => button.text)),
     [["Reveal next statement"], ["Reveal next statement"], ["Reveal next statement"], ["Show result"], ["Continue"]]);
   assert.ok(multipleSession.frames[0].text.includes("0 of 3 revealed"));
-  assert.ok(multipleSession.frames[1].text.includes("Camp E is open."));
-  assert.ok(!multipleSession.frames[1].text.includes("Camp B is open."));
-  assert.ok(multipleSession.frames[2].text.includes("Camp B is open."));
-  assert.ok(!multipleSession.frames[2].text.includes("Camp F is open."));
+  assert.ok(multipleSession.frames[1].text.includes(statementText("E")));
+  assert.ok(!multipleSession.frames[1].text.includes(statementText("B")));
+  assert.ok(multipleSession.frames[2].text.includes(statementText("B")));
+  assert.ok(!multipleSession.frames[2].text.includes(statementText("F")));
   assert.ok(multipleSession.frames[3].text.includes("3 of 3 revealed"));
-  assert.ok(multipleSession.frames[3].text.includes("Camp F is open."));
+  assert.ok(multipleSession.frames[3].text.includes(statementText("F")));
   assert.ok(multipleSession.frames[3].text.includes("Incorrect"));
-  assert.ok(multipleSession.frames[3].text.includes("Camp F is logged as closed."));
+  assert.ok(multipleSession.frames[3].text.includes(statementExplanation("F")));
   // Each live announcement names only the newest entry (correct, correct,
   // then the separate last incorrect reveal); qualification and net are
   // announced only in the summary frame, never as a repeated list.
   multipleSession.frames.forEach((frame) => assert.equal(frame.live.length, 1));
   assert.deepEqual(multipleSession.frames.map((frame) => frame.live[0]), [
     "0 of 3 revealed",
-    "1 of 3 revealed: Camp E is open. Correct",
-    "2 of 3 revealed: Camp B is open. Correct",
-    "3 of 3 revealed: Camp F is open. Incorrect",
+    `1 of 3 revealed: ${statementText("E")} Correct`,
+    `2 of 3 revealed: ${statementText("B")} Correct`,
+    `3 of 3 revealed: ${statementText("F")} Incorrect`,
     "This stage ended the climb. Net score 1.",
   ]);
   multipleSession.frames.slice(0, 4).forEach(assertNoSummary);
@@ -1279,11 +1291,11 @@ test("SummitResult component reveals each entry through its actual buttons befor
   successfulSession.frames.forEach((frame) => assert.equal(frame.live.length, 1));
   assert.deepEqual(successfulSession.frames.map((frame) => frame.live[0]), [
     "0 of 5 revealed",
-    "1 of 5 revealed: Camp A is open. Correct",
-    "2 of 5 revealed: Camp B is open. Correct",
-    "3 of 5 revealed: Camp C is open. Correct",
-    "4 of 5 revealed: Camp D is open. Correct",
-    "5 of 5 revealed: Camp E is open. Correct",
+    `1 of 5 revealed: ${statementText("A")} Correct`,
+    `2 of 5 revealed: ${statementText("B")} Correct`,
+    `3 of 5 revealed: ${statementText("C")} Correct`,
+    `4 of 5 revealed: ${statementText("D")} Correct`,
+    `5 of 5 revealed: ${statementText("E")} Correct`,
     "Stage cleared. Net score 5.",
   ]);
   successfulSession.frames.slice(0, 6).forEach(assertNoSummary);
@@ -1299,14 +1311,14 @@ test("SummitResult component reveals each entry through its actual buttons befor
   const restarted = renderSession(restored.state.result, question);
   assert.deepEqual(restarted.frames.map((frame) => frame.buttons.map((button) => button.text)),
     multipleSession.frames.map((frame) => frame.buttons.map((button) => button.text)));
-  assert.ok(!restarted.frames[0].text.includes("Camp E is open."));
-  assert.ok(restarted.frames[3].text.includes("Camp F is logged as closed."));
+  assert.ok(!restarted.frames[0].text.includes(statementText("E")));
+  assert.ok(restarted.frames[3].text.includes(statementExplanation("F")));
   assertNoSummary(restarted.frames[3]);
   restarted.frames.forEach((frame) => assert.equal(frame.live.length, 1));
   assert.deepEqual(restarted.frames.map((frame) => frame.live[0]),
     multipleSession.frames.map((frame) => frame.live[0]));
   assert.equal(restarted.frames[0].live[0], "0 of 3 revealed");
-  assert.equal(restarted.frames[3].live[0], "3 of 3 revealed: Camp F is open. Incorrect");
+  assert.equal(restarted.frames[3].live[0], `3 of 3 revealed: ${statementText("F")} Incorrect`);
   assert.equal(restarted.frames[4].live[0], "This stage ended the climb. Net score 1.");
 
   // Empty timeout: the very first frame is already the summary.
@@ -1721,4 +1733,983 @@ test("overall expiry retains earned altitude and leaves untouched stages unresol
   assert.deepEqual(ridgeExpiry.send({ type: "tick" }, 1000), []);
   assert.equal(ridgeExpiry.state, before);
   assert.deepEqual(runSummary(ridgeExpiry.state), summary);
+});
+
+function playerTestHarness() {
+  const { Module } = require("node:module");
+  const file = require.resolve("../components/daily-game.tsx"), panel = new Module(file, module);
+  const load = Module.createRequire(file);
+  const states = [], refs = [];
+  let cursor = 0, ref = 0;
+  panel.require = (name) => {
+    if (name === "react") return {
+      ...load(name),
+      useState(initial) {
+        const i = cursor++;
+        states[i] ??= initial;
+        return [states[i], (next) => { states[i] = next; }];
+      },
+      useRef(initial) { return refs[ref++] ??= { current: initial }; },
+    };
+    return [ "./stage-timer", "./daily-mountain-scene", "./use-daily-run", "./daily-shell" ].includes(name) ? {} : load(name);
+  };
+  panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, file);
+  return (view, props) => { cursor = ref = 0; return panel.exports[view](props); };
+}
+
+function elements(node) {
+  if (Array.isArray(node)) return node.flatMap(elements);
+  return node?.props ? [node, ...elements(node.props.children)] : [];
+}
+
+test("Ridge presents each committed guess before the separate result", () => {
+  const { renderToStaticMarkup: html } = require("react-dom/server");
+  for (const [guesses, timedOut] of [[["Birch", "Pine", "Mount Pine", "Granite"], false], [[], true],
+    [["Pine", "Alder", "Willow", "Rowan", "Birch"], true]]) {
+    const attempt = run();
+    openRecall(attempt);
+    if (guesses.length) draft(attempt, { kind: "recall", guesses });
+    if (timedOut) attempt.send({ type: "tick" }, 60_000);
+    else lock(attempt);
+    const { state: { result } } = restoreRun(JSON.stringify(attempt.saved.journal), attempt.engine);
+    const render = playerTestHarness(), props = { result, question: mountain.stages.recall[0], onContinue() {} };
+    for (let count = 0; guesses.length && count <= guesses.length; count++) {
+      const tree = render("SummitResult", props), markup = html(tree);
+      assert.doesNotMatch(markup, /Earned altitude|Stage cleared|Time expired|Continue/);
+      assert.equal((markup.match(/<li>/g) ?? []).length, count);
+      if (count) assert.ok(markup.includes(guesses[count - 1]));
+      const control = tree.props.children.at(-1).props;
+      assert.equal(control.children, count === guesses.length ? "Show result" : "Reveal next entry");
+      control.onClick();
+    }
+    assert.match(html(render("SummitResult", props)), /Earned altitude.*Continue/s);
+    assert.equal(html(render("SummitResult", props)).includes("Time expired"), timedOut);
+  }
+});
+
+test("Journal transactions compose interleaved tabs, decline stale rows and check locks", () => {
+  const { transactRun, chainDraftOperation } = require("../components/use-daily-run.ts");
+  const store = new Map(), storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const rowsOf = (saved) => saved.journal.ridge.rows;
+  const draftRevOf = (saved) => saved.journal.draftRev;
+  const makeStorage = () => { const m = new Map(); return { m, storage: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, v); } } }; };
+  const attempt = run(); openRecall(attempt);
+  draft(attempt, { kind: "recall", guesses: ["Pine", "Alder", "Willow"] });
+  writeRun(storage, attempt.engine, attempt.saved);
+  const at = attempt.time, engine = attempt.engine;
+  const tx = (base, input, when = at) => transactRun(engine, storage, base, input, when);
+  const draftOp = (base, operation) => tx(base, { type: "draftOp", challenge: "permits", operation });
+  let r = draftOp(attempt.saved, { kind: "addGuess", guess: "Birch" });
+  r = draftOp(attempt.saved, { kind: "addGuess", guess: "Juniper" });
+  assert.deepEqual(r.saved.state.draft.guesses, ["Pine", "Alder", "Willow", "Birch", "Juniper"]);
+  const full = r.saved.state.draft, fullRows = rowsOf(r.saved);
+  r = tx(attempt.saved, { type: "lockChecked", challenge: "permits",
+    expected: { kind: "recall", guesses: ["Pine", "Alder", "Willow"] }, rows: rowsOf(attempt.saved), draftRev: draftRevOf(attempt.saved) });
+  assert.equal(r.declined, true);
+  assert.equal(r.outcome, "conflict");
+  assert.deepEqual(r.saved.state.draft, full);
+  r = tx(r.saved, { type: "lockChecked", challenge: "permits", expected: full, rows: fullRows, draftRev: draftRevOf(r.saved) });
+  assert.equal(r.outcome, "accepted");
+  assert.deepEqual(r.saved.state.result.entries.map((entry) => entry.value),
+    ["Pine", "Alder", "Willow", "Birch", "Juniper"]);
+
+  const stale = run(); openRecall(stale);
+  draft(stale, { kind: "recall", guesses: ["Pine", "Alder"] });
+  writeRun(storage, stale.engine, stale.saved);
+  const sOp = (base, operation, at = stale.time) => transactRun(stale.engine, storage, base,
+    { type: "draftOp", challenge: "permits", operation }, at);
+  const pineId = rowsOf(stale.saved)[0].id;
+  const pineRev = rowsOf(stale.saved)[0].rev;
+  let s = sOp(stale.saved, { kind: "editGuess", id: pineId, from: "Pine", to: "Oak", rev: pineRev });
+  assert.equal(rowsOf(s.saved)[0].id, pineId);
+  s = sOp(s.saved, { kind: "addGuess", guess: "Pine" }, stale.time + 1);
+  assert.deepEqual(s.saved.state.draft.guesses, ["Oak", "Alder", "Pine"]);
+  assert.notEqual(rowsOf(s.saved).at(-1).id, pineId);
+  const beforeStale = s.saved;
+  s = sOp(beforeStale, { kind: "editGuess", id: pineId, from: "Pine", to: "Birch", rev: pineRev });
+  assert.equal(s.declined, true);
+  s = sOp(beforeStale, { kind: "removeGuess", id: pineId, from: "Pine", rev: pineRev });
+  assert.equal(s.declined, true);
+  assert.deepEqual(s.saved.state.draft.guesses, ["Oak", "Alder", "Pine"]);
+  assert.deepEqual(rowsOf(s.saved), rowsOf(beforeStale));
+  s = transactRun(stale.engine, storage, beforeStale, { type: "tick" }, stale.state.deadline);
+  assert.deepEqual(s.saved.state.result.entries.map((entry) => entry.value), ["Oak", "Alder", "Pine"]);
+
+  const rapid = run(); openRecall(rapid);
+  draft(rapid, { kind: "recall", guesses: ["Pine", "Alder", "Willow"] });
+  writeRun(storage, rapid.engine, rapid.saved);
+  const rOp = (base, operation) => transactRun(rapid.engine, storage, base,
+    { type: "draftOp", challenge: "permits", operation }, rapid.time);
+  const [rapidPine, rapidAlder] = rowsOf(rapid.saved).map((row) => row.id);
+  const [rapidPineRev, rapidAlderRev] = rowsOf(rapid.saved).map((row) => row.rev);
+  let q = rOp(rapid.saved, { kind: "editGuess", id: rapidPine, from: "Pine", to: "Oak", rev: rapidPineRev });
+  q = rOp(q.saved, { kind: "editGuess", id: rapidAlder, from: "Alder", to: "Hazel", rev: rapidAlderRev });
+  assert.deepEqual(q.saved.state.draft.guesses, ["Oak", "Hazel", "Willow"]);
+  assert.deepEqual(rowsOf(q.saved).map((row) => row.id).slice(0, 2), [rapidPine, rapidAlder]);
+  q = rOp(q.saved, { kind: "removeGuess", id: rapidPine, from: "Oak", rev: rowsOf(q.saved)[0].rev });
+  assert.deepEqual(q.saved.state.draft.guesses, ["Hazel", "Willow"]);
+  q = rOp(q.saved, { kind: "addGuess", guess: "Oak" });
+  const oakId = rowsOf(q.saved).at(-1).id;
+  assert.notEqual(oakId, rapidPine);
+  q = rOp(q.saved, { kind: "removeGuess", id: oakId, from: "Oak", rev: rowsOf(q.saved).at(-1).rev });
+  assert.deepEqual(q.saved.state.draft.guesses, ["Hazel", "Willow"]);
+
+  // Decisive regression: deleting the only row compacts its journal entry
+  // away, but its identity stays retired. A distinct re-added Pine must
+  // never be reachable by the deleted row's ID, with or without a reload,
+  // and surviving neighbours keep their own IDs.
+  for (const [reload, neighbor] of [[false, false], [true, true]]) {
+    const a = run(); openRecall(a);
+    const fresh = makeStorage();
+    let cur = a.saved;
+    const doTx = (operation) => {
+      const result = transactRun(a.engine, fresh.storage, cur,
+        { type: "draftOp", challenge: "permits", operation }, a.time);
+      assert.equal(result.declined, false, JSON.stringify(operation));
+      cur = result.saved;
+      return result;
+    };
+    let neighborId;
+    if (neighbor) { doTx({ kind: "addGuess", guess: "Alder" }); neighborId = rowsOf(cur)[0].id; }
+    doTx({ kind: "addGuess", guess: "Pine" });
+    const firstPine = rowsOf(cur).at(-1).id;
+    const firstPineRev = rowsOf(cur).at(-1).rev;
+    doTx({ kind: "removeGuess", id: firstPine, from: "Pine", rev: firstPineRev });
+    assert.deepEqual(cur.state.draft.guesses, neighbor ? ["Alder"] : []);
+    const restoredEmpty = restoreRun(JSON.stringify(cur.journal), a.engine);
+    assert.deepEqual(restoredEmpty.state.draft, cur.state.draft);
+    assert.deepEqual(rowsOf(restoredEmpty), rowsOf(cur));
+    if (reload) cur = readRun(fresh.storage, a.engine);
+    doTx({ kind: "addGuess", guess: "Pine" });
+    const secondPine = rowsOf(cur).at(-1).id;
+    assert.notEqual(secondPine, firstPine);
+    if (neighbor) assert.deepEqual(rowsOf(cur).map((row) => row.id), [neighborId, secondPine]);
+    const rowsBefore = rowsOf(cur);
+    for (const operation of [
+      { kind: "editGuess", id: firstPine, from: "Pine", to: "Oak", rev: firstPineRev },
+      { kind: "removeGuess", id: firstPine, from: "Pine", rev: firstPineRev },
+    ]) {
+      const declinedTx = transactRun(a.engine, fresh.storage, cur,
+        { type: "draftOp", challenge: "permits", operation }, a.time);
+      assert.equal(declinedTx.declined, true);
+      assert.deepEqual(declinedTx.saved.state.draft, cur.state.draft);
+      assert.deepEqual(rowsOf(declinedTx.saved), rowsBefore);
+    }
+    assert.deepEqual(rowsOf(restoreRun(JSON.stringify(cur.journal), a.engine)), rowsBefore);
+    assert.deepEqual(readRun(fresh.storage, a.engine).journal.ridge.rows, rowsBefore);
+  }
+
+  // Rapid same-tab intentions chain against the intended preceding value
+  // and its preallocated successor revision; an intention targeting a row
+  // a predecessor removed is blocked and depends on that predecessor.
+  const chainedEdit = chainDraftOperation(
+    [{ kind: "editGuess", id: "x", from: "Pine", to: "Oak", rev: "rev-pine", nextRev: "rev-oak", operationId: "op-oak" }],
+    { kind: "editGuess", id: "x", from: "Pine", to: "Birch", rev: "rev-pine" });
+  assert.equal(chainedEdit.blocked, false);
+  assert.equal(chainedEdit.dependsOn, "op-oak");
+  assert.deepEqual(
+    { kind: chainedEdit.operation.kind, id: chainedEdit.operation.id, from: chainedEdit.operation.from,
+      to: chainedEdit.operation.to, rev: chainedEdit.operation.rev },
+    { kind: "editGuess", id: "x", from: "Oak", to: "Birch", rev: "rev-oak" });
+  assert.ok(chainedEdit.operation.nextRev && chainedEdit.operation.nextRev !== "rev-oak");
+  assert.ok(chainedEdit.operation.operationId && chainedEdit.operation.nextDraftRev);
+  assert.equal(chainDraftOperation([{ kind: "removeGuess", id: "x", from: "Pine", rev: "rev-pine", operationId: "op-rm" }],
+    { kind: "editGuess", id: "x", from: "Pine", to: "Birch", rev: "rev-pine" }).blocked, true);
+  const chainedRemove = chainDraftOperation(
+    [{ kind: "editGuess", id: "x", from: "Pine", to: "Oak", rev: "rev-pine", nextRev: "rev-oak" }],
+    { kind: "removeGuess", id: "x", from: "Pine", rev: "rev-pine" });
+  assert.equal(chainedRemove.operation.from, "Oak");
+  assert.equal(chainedRemove.operation.rev, "rev-oak");
+
+  // Legacy schema-1 journals migrate once under lock: rejected overlay IDs
+  // are ignored, fresh identities persist, and a concurrent stale reader
+  // adopts the winning migration instead of allocating its own.
+  const legacyAttempt = run(); openRecall(legacyAttempt);
+  draft(legacyAttempt, { kind: "recall", guesses: ["Pine", "Alder"] });
+  const legacyJournal = { ...legacyAttempt.saved.journal, schema: 1 };
+  delete legacyJournal.ridge;
+  delete legacyJournal.draftRev;
+  for (const entry of legacyJournal.entries) {
+    const entryAction = entry.action;
+    if (entryAction.type === "draft" && entryAction.submission.kind === "recall")
+      entry.action = { ...entryAction, rowIds: entryAction.submission.guesses.map((_, i) => `r${i + 1}`) };
+  }
+  const legacyRaw = JSON.stringify(legacyJournal), legacySaved = restoreRun(legacyRaw, legacyAttempt.engine);
+  assert.equal(legacySaved.journal.schema, 1);
+  const mig = makeStorage();
+  mig.storage.setItem(runKey(legacyAttempt.engine), legacyRaw);
+  const m1 = transactRun(legacyAttempt.engine, mig.storage, legacySaved, { type: "tick" }, legacyAttempt.time);
+  const migratedRows = rowsOf(m1.saved);
+  assert.deepEqual(migratedRows.map((row) => row.value), ["Pine", "Alder"]);
+  assert.ok(migratedRows.every((row) => row.id !== "r1" && row.id !== "r2"));
+  assert.equal(new Set(migratedRows.map((row) => row.id)).size, 2);
+  assert.ok(migratedRows.every((row) => row.rev));
+  assert.equal(new Set(migratedRows.map((row) => row.rev)).size, 2);
+  assert.ok(m1.saved.journal.draftRev);
+  assert.equal(m1.saved.journal.schema, 3);
+  const m2 = transactRun(legacyAttempt.engine, mig.storage, legacySaved, { type: "tick" }, legacyAttempt.time);
+  assert.deepEqual(rowsOf(m2.saved), migratedRows);
+  const m3 = transactRun(legacyAttempt.engine, mig.storage, m1.saved,
+    { type: "draftOp", challenge: "permits", operation: { kind: "editGuess", id: migratedRows[0].id, from: "Pine", to: "Oak", rev: migratedRows[0].rev } },
+    legacyAttempt.time);
+  assert.deepEqual(rowsOf(m3.saved).map((row) => row.id), migratedRows.map((row) => row.id));
+  assert.deepEqual(m3.saved.state.draft.guesses, ["Oak", "Alder"]);
+
+  const failRawStore = new Map([[runKey(legacyAttempt.engine), legacyRaw]]);
+  const failStorage = { getItem: (k) => failRawStore.get(k) ?? null, setItem: () => { throw new Error("quota"); } };
+  const failedMigration = transactRun(legacyAttempt.engine, failStorage, legacySaved,
+    { type: "draftOp", challenge: "permits", operation: { kind: "addGuess", guess: "Birch" } }, legacyAttempt.time);
+  assert.equal(failedMigration.memory, true);
+  assert.equal(failedMigration.outcome, "unavailable");
+  assert.deepEqual(failedMigration.saved.state.draft.guesses, ["Pine", "Alder"]);
+  assert.deepEqual(failedMigration.staged.state.draft.guesses, ["Pine", "Alder", "Birch"]);
+  assert.equal(failRawStore.get(runKey(legacyAttempt.engine)), legacyRaw);
+
+  for (const mutate of [
+    (journal) => { journal.ridge.rows[1].id = journal.ridge.rows[0].id; },
+    (journal) => { journal.ridge.rows[0].value = "Nope"; },
+    (journal) => { journal.ridge.challenge = "other"; },
+  ]) {
+    const bad = structuredClone(m1.saved.journal);
+    mutate(bad);
+    assert.equal(restoreRun(JSON.stringify(bad), legacyAttempt.engine), undefined);
+  }
+  const badStore = makeStorage();
+  const badRaw = JSON.stringify({ ...structuredClone(m1.saved.journal),
+    ridge: { challenge: "permits", rows: [{ id: "x", value: "Pine" }, { id: "x", value: "Alder" }] } });
+  badStore.storage.setItem(runKey(legacyAttempt.engine), badRaw);
+  const badTx = transactRun(legacyAttempt.engine, badStore.storage, m1.saved, { type: "tick" }, legacyAttempt.time);
+  assert.equal(badTx.incompatible, true);
+  assert.equal(badStore.m.get(runKey(legacyAttempt.engine)), badRaw);
+
+  // A stale checked Lock at the deadline still lets the engine resolve the
+  // latest accepted draft exactly once as its timeout.
+  const lateAttempt = run(); openRecall(lateAttempt);
+  const lateStore = makeStorage();
+  const lateTx = (base, input, when) => transactRun(lateAttempt.engine, lateStore.storage, base, input, when);
+  const lateAdd = lateTx(lateAttempt.saved,
+    { type: "draftOp", challenge: "permits", operation: { kind: "addGuess", guess: "Pine" } }, lateAttempt.time);
+  const lateId = rowsOf(lateAdd.saved)[0].id;
+  let lateCur = lateTx(lateAdd.saved,
+    { type: "draftOp", challenge: "permits", operation: { kind: "removeGuess", id: lateId, from: "Pine", rev: rowsOf(lateAdd.saved)[0].rev } }, lateAttempt.time).saved;
+  lateCur = lateTx(lateCur,
+    { type: "draftOp", challenge: "permits", operation: { kind: "addGuess", guess: "Pine" } }, lateAttempt.time).saved;
+  assert.notEqual(rowsOf(lateCur)[0].id, lateId);
+  const staleLock = lateTx(lateCur, { type: "lockChecked", challenge: "permits",
+    expected: { kind: "recall", guesses: ["Pine"] }, rows: [{ id: lateId, value: "Pine" }] }, lateAttempt.state.deadline);
+  assert.equal(staleLock.declined, true);
+  assert.equal(staleLock.outcome, "expired");
+  assert.equal(staleLock.saved.state.result.timedOut, true);
+  assert.deepEqual(staleLock.saved.state.result.entries.map((entry) => entry.value), ["Pine"]);
+  assert.equal(staleLock.saved.state.results.length, 2);
+  const repeatLock = lateTx(staleLock.saved, { type: "lockChecked", challenge: "permits",
+    expected: { kind: "recall", guesses: ["Pine"] }, rows: rowsOf(lateCur) }, lateAttempt.state.deadline + 1);
+  assert.equal(repeatLock.saved.state.results.length, 2);
+
+  const ui = playerTestHarness(), sent = [];
+  const props = { question: mountain.stages.recall[0], cap: 10, draft: { kind: "recall", guesses: ["Pine", "Alder"] },
+    rows: [{ id: "r1", value: "Pine" }, { id: "r2", value: "Alder" }],
+    change: value => sent.push(value), lock() { assert.fail("Uncommitted edit locked"); } };
+  const input = () => elements(ui("AnswerInput", props)).filter(node => node.props["aria-label"]?.startsWith("Guess "));
+  input()[1].props.onFocus();
+  input()[1].props.onChange({ target: { value: "Birch" } });
+  props.draft.guesses = ["Alder"]; props.rows = [{ id: "r2", value: "Alder" }];
+  assert.equal(input()[0].props.value, "Birch");
+  props.draft.guesses = []; props.rows = [];
+  elements(ui("AnswerInput", props)).find(node => node.props.children === "Lock").props.onClick();
+  assert.deepEqual(sent, []);
+
+  const ui2 = playerTestHarness(), sent2 = [];
+  let lockCalls = 0;
+  const p2 = { question: mountain.stages.recall[0], cap: 10, rows: [{ id: "r1", value: "Pine" }, { id: "r2", value: "Alder" }],
+    draft: { kind: "recall", guesses: ["Pine", "Willow"] },
+    change: (operation) => sent2.push(operation), lock: () => { lockCalls++; } };
+  const in2 = () => elements(ui2("AnswerInput", p2)).filter((node) => node.props["aria-label"]?.startsWith("Guess "));
+  const lock2 = () => elements(ui2("AnswerInput", p2)).find((node) => node.props.children === "Lock");
+  in2()[0].props.onFocus();
+  in2()[0].props.onChange({ target: { value: "" } });
+  in2()[0].props.onBlur({ currentTarget: { value: "" } });
+  lock2().props.onClick();
+  assert.equal(lockCalls, 0, "blur-rejected edit must not lock on the same gesture");
+  lock2().props.onClick();
+  assert.equal(lockCalls, 1);
+  assert.deepEqual(sent2, []);
+
+  // A valid but unacknowledged edit blocks Lock synchronously; once the
+  // saved draft acknowledges the exact ID/value, a fresh Lock proceeds.
+  const ui3 = playerTestHarness(), sent3 = [];
+  let lockCalls3 = 0;
+  const p3 = { question: mountain.stages.recall[0], cap: 10, pending: true,
+    rows: [{ id: "r1", value: "Pine" }, { id: "r2", value: "Alder" }],
+    draft: { kind: "recall", guesses: ["Pine", "Alder"] },
+    change: (operation) => sent3.push(operation), lock: () => { lockCalls3++; } };
+  const in3 = () => elements(ui3("AnswerInput", p3)).filter((node) => node.props["aria-label"]?.startsWith("Guess "));
+  const lock3 = () => elements(ui3("AnswerInput", p3)).find((node) => node.props.children === "Lock");
+  in3()[0].props.onFocus();
+  in3()[0].props.onChange({ target: { value: "Oak" } });
+  in3()[0].props.onBlur({ currentTarget: { value: "Oak" } });
+  assert.deepEqual(sent3, [{ kind: "editGuess", id: "r1", from: "Pine", to: "Oak" }]);
+  lock3().props.onClick();
+  assert.equal(lockCalls3, 0, "unacknowledged edit must not be bypassed by Lock");
+  p3.draft.guesses = ["Oak", "Alder"];
+  p3.rows = [{ id: "r1", value: "Oak" }, { id: "r2", value: "Alder" }];
+  p3.pending = false;
+  ui3("AnswerInput", p3);
+  ui3("AnswerInput", p3);
+  lock3().props.onClick();
+  assert.equal(lockCalls3, 1);
+});
+
+test("delayed lock acquisition serializes queued intentions and rejects dependents of a failed predecessor", () => {
+  const { Module } = require("node:module");
+  const attempt = run(); openRecall(attempt);
+  draft(attempt, { kind: "recall", guesses: ["Pine"] });
+  const store = new Map();
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  writeRun(storage, attempt.engine, attempt.saved);
+  const rowId = attempt.saved.journal.ridge.rows[0].id;
+  const rowRev = attempt.saved.journal.ridge.rows[0].rev;
+  const file = require.resolve("../components/use-daily-run.ts");
+  const panel = new Module(file, module);
+  const load = Module.createRequire(file);
+  const states = [], refs = [];
+  let cursor = 0, ref = 0;
+  const fakeReact = {
+    useState(initial) {
+      const i = cursor++;
+      if (!(i in states)) states[i] = typeof initial === "function" ? initial() : initial;
+      return [states[i], (next) => { states[i] = typeof next === "function" ? next(states[i]) : next; }];
+    },
+    useRef(initial) { const i = ref++; return refs[i] ??= { current: initial }; },
+    useCallback(fn) { return fn; },
+    useEffect() {},
+  };
+  panel.require = (name) => name === "react" ? fakeReact : load(name);
+  panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, file);
+  const queue = [];
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
+    locks: { request: (key, commit) => { queue.push(commit); return Promise.resolve(); } },
+  } });
+  globalThis.localStorage = storage;
+  const realDateNow = Date.now;
+  Date.now = () => attempt.time;
+  try {
+    const { useDailyRun, transactRun } = panel.exports;
+    const api = useDailyRun(attempt.engine);
+    const edit = (from, to, rev = rowRev) => ({ type: "draftOp", challenge: "permits",
+      operation: { kind: "editGuess", id: rowId, from, to, rev } });
+    api.send(edit("Pine", "Oak"));
+    api.send(edit("Pine", "Birch"));
+    assert.equal(queue.length, 2);
+    assert.deepEqual(readRun(storage, attempt.engine).state.draft.guesses, ["Pine"]);
+    queue.shift()();
+    queue.shift()();
+    const afterChain = readRun(storage, attempt.engine);
+    assert.deepEqual(afterChain.state.draft.guesses, ["Birch"]);
+    assert.equal(afterChain.journal.ridge.rows[0].id, rowId);
+    const remote = transactRun(attempt.engine, storage, afterChain,
+      { type: "draftOp", challenge: "permits", operation: { kind: "editGuess", id: rowId, from: "Birch", to: "Maple", rev: afterChain.journal.ridge.rows[0].rev } },
+      attempt.time);
+    assert.equal(remote.outcome, "accepted");
+    api.send(edit("Birch", "Oak", remote.saved.journal.ridge.rows[0].rev));
+    api.send(edit("Birch", "Hazel", remote.saved.journal.ridge.rows[0].rev));
+    queue.shift()();
+    queue.shift()();
+    const afterRemote = readRun(storage, attempt.engine);
+    assert.deepEqual(afterRemote.state.draft.guesses, ["Maple"]);
+    assert.equal(afterRemote.journal.ridge.rows[0].id, rowId);
+  } finally {
+    Date.now = realDateNow;
+    delete globalThis.localStorage;
+    if (navigatorDescriptor) Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
+  }
+});
+
+test("schema 3 revisions decline same-row ABA edits and stale locks after compaction and reload", () => {
+  const { transactRun } = require("../components/use-daily-run.ts");
+  const attempt = run(); openRecall(attempt);
+  const store = new Map(), storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  writeRun(storage, attempt.engine, attempt.saved);
+  const tx = (base, input, when = attempt.time) => transactRun(attempt.engine, storage, base, input, when);
+  const add = { kind: "addGuess", guess: "Pine" };
+  let cur = tx(attempt.saved, { type: "draftOp", challenge: "permits", operation: add }).saved;
+  assert.equal(cur.journal.schema, 3);
+  const snapshotRows = cur.journal.ridge.rows.map((row) => ({ ...row }));
+  const snapshotDraftRev = cur.journal.draftRev;
+  const [rowId, rev0] = [snapshotRows[0].id, snapshotRows[0].rev];
+  assert.ok(rev0 && snapshotDraftRev);
+  // A -> B -> A on the same row: identity and value return to the captured
+  // snapshot, but the row and draft revisions have moved on.
+  cur = tx(cur, { type: "draftOp", challenge: "permits", operation: { kind: "editGuess", id: rowId, from: "Pine", to: "Oak", rev: rev0 } }).saved;
+  assert.equal(cur.journal.ridge.rows[0].id, rowId);
+  assert.notEqual(cur.journal.ridge.rows[0].rev, rev0);
+  assert.notEqual(cur.journal.draftRev, snapshotDraftRev);
+  const rev1 = cur.journal.ridge.rows[0].rev;
+  cur = tx(cur, { type: "draftOp", challenge: "permits", operation: { kind: "editGuess", id: rowId, from: "Oak", to: "Pine", rev: rev1 } }).saved;
+  assert.deepEqual(cur.state.draft.guesses, ["Pine"]);
+  assert.equal(cur.journal.ridge.rows[0].id, rowId);
+  assert.notEqual(cur.journal.ridge.rows[0].rev, rev0);
+  const abaRows = cur.journal.ridge.rows.map((row) => ({ ...row }));
+  const abaDraftRev = cur.journal.draftRev;
+  for (const reloaded of [cur, readRun(storage, attempt.engine)]) {
+    const staleEdit = tx(reloaded, { type: "draftOp", challenge: "permits",
+      operation: { kind: "editGuess", id: rowId, from: "Pine", to: "Birch", rev: rev0 } });
+    assert.equal(staleEdit.outcome, "conflict");
+    assert.deepEqual(staleEdit.saved.state.draft.guesses, ["Pine"]);
+    const staleLock = tx(reloaded, { type: "lockChecked", challenge: "permits",
+      expected: { kind: "recall", guesses: ["Pine"] }, rows: snapshotRows, draftRev: snapshotDraftRev });
+    assert.equal(staleLock.outcome, "conflict");
+    assert.equal(staleLock.saved.state.phase, "active");
+  }
+  // Add then remove a neighbour: values, IDs and the survivor's revision
+  // return to the ABA snapshot, but the draft revision has changed twice,
+  // so the captured lock still declines while a fresh one is accepted.
+  cur = tx(cur, { type: "draftOp", challenge: "permits", operation: { kind: "addGuess", guess: "Alder" } }).saved;
+  const neighbour = cur.journal.ridge.rows.at(-1);
+  cur = tx(cur, { type: "draftOp", challenge: "permits",
+    operation: { kind: "removeGuess", id: neighbour.id, from: "Alder", rev: neighbour.rev } }).saved;
+  assert.deepEqual(cur.state.draft.guesses, ["Pine"]);
+  assert.deepEqual(cur.journal.ridge.rows, abaRows);
+  assert.notEqual(cur.journal.draftRev, abaDraftRev);
+  const staleAfterBaseline = tx(cur, { type: "lockChecked", challenge: "permits",
+    expected: { kind: "recall", guesses: ["Pine"] }, rows: abaRows, draftRev: abaDraftRev });
+  assert.equal(staleAfterBaseline.outcome, "conflict");
+  const fresh = tx(cur, { type: "lockChecked", challenge: "permits",
+    expected: { kind: "recall", guesses: ["Pine"] }, rows: abaRows, draftRev: cur.journal.draftRev });
+  assert.equal(fresh.outcome, "accepted");
+  assert.deepEqual(restoreRun(JSON.stringify(fresh.saved.journal), attempt.engine).state.result,
+    fresh.saved.state.result);
+});
+
+test("schema 1/2/3 stores validate rows and revisions, migrate once, and preserve recorded scores", () => {
+  const { transactRun } = require("../components/use-daily-run.ts");
+  const makeStorage = () => { const m = new Map(); return { m, storage: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } }; };
+
+  // Active empty after add/remove compaction is a valid schema 3 record.
+  const attempt = run(); openRecall(attempt);
+  const seeded = makeStorage();
+  writeRun(seeded.storage, attempt.engine, attempt.saved);
+  const tx = (base, operation) => transactRun(attempt.engine, seeded.storage, base,
+    { type: "draftOp", challenge: "permits", operation }, attempt.time);
+  let cur = tx(attempt.saved, { kind: "addGuess", guess: "Pine" }).saved;
+  const afterAddDraftRev = cur.journal.draftRev;
+  cur = tx(cur, { kind: "removeGuess", id: cur.journal.ridge.rows[0].id, from: "Pine", rev: cur.journal.ridge.rows[0].rev }).saved;
+  assert.deepEqual(cur.state.draft.guesses, []);
+  assert.deepEqual(cur.journal.ridge.rows, []);
+  assert.ok(cur.journal.draftRev && cur.journal.draftRev !== afterAddDraftRev);
+  assert.deepEqual(restoreRun(JSON.stringify(cur.journal), attempt.engine).state, cur.state);
+
+  // Malformed schema 3 rows/revisions and draft metadata are rejected.
+  const badMutations = [
+    (j) => { delete j.ridge.rows[0].rev; },
+    (j) => { j.ridge.rows[0].rev = ""; },
+    (j) => { j.ridge.rows[1].rev = j.ridge.rows[0].rev; },
+    (j) => { j.ridge.rows[1].id = j.ridge.rows[0].id; },
+    (j) => { delete j.draftRev; },
+    (j) => { j.draftRev = ""; },
+    (j) => { j.ridge.rows.reverse(); },
+  ];
+  const badSource = run(); openRecall(badSource);
+  draft(badSource, { kind: "recall", guesses: ["Pine", "Alder"] });
+  assert.equal(badSource.saved.journal.schema, 3);
+  for (const mutate of badMutations) {
+    const bad = structuredClone(badSource.saved.journal);
+    mutate(bad);
+    assert.equal(restoreRun(JSON.stringify(bad), badSource.engine), undefined);
+  }
+
+  // Countdown Ridge carries empty rows and no draft revision.
+  const counting = run();
+  openBase(counting);
+  draft(counting, { kind: "impossible", option: "east" });
+  lock(counting);
+  counting.send({ type: "continue" });
+  finishVisual(counting);
+  counting.send({ type: "choose", challenge: "permits" });
+  assert.equal(counting.state.phase, "countdown");
+  assert.deepEqual(counting.saved.journal.ridge.rows, []);
+  assert.equal(counting.saved.journal.draftRev, undefined);
+  const countdownBad = structuredClone(counting.saved.journal);
+  countdownBad.draftRev = "forged";
+  assert.equal(restoreRun(JSON.stringify(countdownBad), counting.engine), undefined);
+  const countdownNoRidge = structuredClone(counting.saved.journal);
+  delete countdownNoRidge.ridge;
+  assert.equal(restoreRun(JSON.stringify(countdownNoRidge), counting.engine), undefined);
+
+  // Schema 2 keeps valid IDs, gains revisions exactly once, and adopts
+  // convergently from a stale reader.
+  const schema2 = structuredClone(badSource.saved.journal);
+  schema2.schema = 2;
+  delete schema2.draftRev;
+  schema2.ridge.rows = schema2.ridge.rows.map(({ id, value }) => ({ id, value }));
+  const schema2Saved = restoreRun(JSON.stringify(schema2), badSource.engine);
+  assert.notEqual(schema2Saved, undefined);
+  assert.equal(schema2Saved.journal.schema, 2);
+  const mig2 = makeStorage();
+  mig2.storage.setItem(runKey(badSource.engine), JSON.stringify(schema2));
+  const migA = transactRun(badSource.engine, mig2.storage, schema2Saved, { type: "tick" }, badSource.time);
+  assert.equal(migA.saved.journal.schema, 3);
+  assert.deepEqual(migA.saved.journal.ridge.rows.map((r) => r.id), schema2.ridge.rows.map((r) => r.id));
+  assert.ok(migA.saved.journal.ridge.rows.every((r) => r.rev));
+  const migB = transactRun(badSource.engine, mig2.storage, schema2Saved, { type: "tick" }, badSource.time);
+  assert.deepEqual(migB.saved.journal.ridge.rows, migA.saved.journal.ridge.rows);
+  assert.equal(migB.saved.journal.draftRev, migA.saved.journal.draftRev);
+
+  // Recorded results and altitude survive schema 2 -> 3 migration unchanged.
+  const done = run(); openRecall(done);
+  draft(done, { kind: "recall", guesses: ["Pine", "Alder", "Willow", "Rowan", "Birch"] });
+  lock(done);
+  const schema2Done = structuredClone(done.saved.journal);
+  schema2Done.schema = 2;
+  const doneSaved = restoreRun(JSON.stringify(schema2Done), done.engine);
+  assert.notEqual(doneSaved, undefined);
+  const migDone = makeStorage();
+  migDone.storage.setItem(runKey(done.engine), JSON.stringify(schema2Done));
+  const migratedDone = transactRun(done.engine, migDone.storage, doneSaved, { type: "tick" }, done.time).saved;
+  assert.deepEqual(migratedDone.state.results, done.state.results);
+  assert.equal(migratedDone.state.altitude, done.state.altitude);
+  assert.deepEqual(restoreRun(JSON.stringify(migratedDone.journal), done.engine).state.results, done.state.results);
+});
+
+test("an observed durable removal is not resurrected and failed writes leave bytes unchanged", () => {
+  const { transactRun } = require("../components/use-daily-run.ts");
+  const attempt = run(); openRecall(attempt);
+  draft(attempt, { kind: "recall", guesses: ["Pine"] });
+  const store = new Map(), storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  writeRun(storage, attempt.engine, attempt.saved);
+  const key = runKey(attempt.engine);
+  store.delete(key);
+  const removed = transactRun(attempt.engine, storage, attempt.saved,
+    { type: "draftOp", challenge: "permits", operation: { kind: "addGuess", guess: "Alder" } }, attempt.time);
+  assert.equal(removed.missing, true);
+  assert.equal(removed.outcome, "unavailable");
+  assert.equal(store.has(key), false);
+  const removedTick = transactRun(attempt.engine, storage, attempt.saved, { type: "tick" }, attempt.time);
+  assert.equal(removedTick.missing, true);
+  assert.equal(store.has(key), false);
+
+  writeRun(storage, attempt.engine, attempt.saved);
+  const rawBefore = store.get(key);
+  const quotaStorage = { getItem: (k) => store.get(k) ?? null, setItem: () => { throw new Error("quota"); } };
+  const failed = transactRun(attempt.engine, quotaStorage, attempt.saved,
+    { type: "draftOp", challenge: "permits", operation: { kind: "addGuess", guess: "Birch" } }, attempt.time);
+  assert.equal(failed.outcome, "unavailable");
+  assert.equal(failed.memory, true);
+  assert.deepEqual(failed.saved.state.draft.guesses, ["Pine"]);
+  assert.deepEqual(failed.staged.state.draft.guesses, ["Pine", "Birch"]);
+  assert.equal(store.get(key), rawBefore);
+});
+
+test("Summit draft revision guards stale toggles and locks, and the cap declines without a write", () => {
+  const { transactRun } = require("../components/use-daily-run.ts");
+  const attempt = run(); openSummit(attempt);
+  const store = new Map(), storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  writeRun(storage, attempt.engine, attempt.saved);
+  assert.equal(attempt.saved.journal.ridge, undefined);
+  assert.ok(attempt.saved.journal.draftRev);
+  const tx = (base, input) => transactRun(attempt.engine, storage, base, input, attempt.time);
+  const rev0 = attempt.saved.journal.draftRev;
+  let cur = tx(attempt.saved, { type: "draftOp", challenge: "summit",
+    operation: { kind: "toggleStatement", id: "A", selected: true, draftRev: rev0 } });
+  assert.equal(cur.outcome, "accepted");
+  assert.notEqual(cur.saved.journal.draftRev, rev0);
+  const staleToggle = tx(cur.saved, { type: "draftOp", challenge: "summit",
+    operation: { kind: "toggleStatement", id: "B", selected: true, draftRev: rev0 } });
+  assert.equal(staleToggle.outcome, "conflict");
+  assert.deepEqual(staleToggle.saved.state.draft.statements, ["A"]);
+  cur = tx(cur.saved, { type: "draftOp", challenge: "summit",
+    operation: { kind: "toggleStatement", id: "B", selected: true, draftRev: cur.saved.journal.draftRev } });
+  assert.equal(cur.outcome, "accepted");
+  for (const id of ["C", "D", "E"]) {
+    cur = tx(cur.saved, { type: "draftOp", challenge: "summit",
+      operation: { kind: "setStatement", id, selected: true, draftRev: cur.saved.journal.draftRev } });
+    assert.equal(cur.outcome, "accepted", id);
+  }
+  assert.deepEqual(cur.saved.state.draft.statements, ["A", "B", "C", "D", "E"]);
+  const rawAtCap = store.get(runKey(attempt.engine));
+  const overCap = tx(cur.saved, { type: "draftOp", challenge: "summit",
+    operation: { kind: "toggleStatement", id: "F", selected: true, draftRev: cur.saved.journal.draftRev } });
+  assert.equal(overCap.outcome, "conflict");
+  assert.equal(store.get(runKey(attempt.engine)), rawAtCap);
+  const staleLock = tx(cur.saved, { type: "lockChecked", challenge: "summit",
+    expected: { kind: "finalFive", statements: ["A", "B", "C", "D", "E"] }, draftRev: rev0 });
+  assert.equal(staleLock.outcome, "conflict");
+  const wrongChallenge = tx(cur.saved, { type: "lockChecked", challenge: "permits",
+    expected: { kind: "finalFive", statements: ["A", "B", "C", "D", "E"] }, draftRev: cur.saved.journal.draftRev });
+  assert.equal(wrongChallenge.outcome, "conflict");
+  const locked = tx(cur.saved, { type: "lockChecked", challenge: "summit",
+    expected: { kind: "finalFive", statements: ["A", "B", "C", "D", "E"] }, draftRev: cur.saved.journal.draftRev });
+  assert.equal(locked.outcome, "accepted");
+  assert.equal(locked.saved.state.result.passed, true);
+  assert.equal(locked.saved.journal.draftRev, undefined);
+});
+
+test("fixture Base activation is one transaction and production answers commit exactly once", () => {
+  const { transactRun } = require("../components/use-daily-run.ts");
+  const attempt = run(); openBase(attempt);
+  const store = new Map(), storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  writeRun(storage, attempt.engine, attempt.saved);
+  assert.ok(attempt.saved.journal.draftRev);
+  const chosen = transactRun(attempt.engine, storage, attempt.saved,
+    { type: "chooseAndLock", challenge: "trail", option: "east", draftRev: attempt.saved.journal.draftRev }, attempt.time);
+  assert.equal(chosen.outcome, "accepted");
+  assert.equal(chosen.saved.state.results.length, 1);
+  assert.deepEqual(chosen.saved.state.result.submission, { kind: "impossible", option: "east" });
+  const interloper = transactRun(attempt.engine, storage, attempt.saved,
+    { type: "chooseAndLock", challenge: "trail", option: "west", draftRev: attempt.saved.journal.draftRev }, attempt.time);
+  assert.notEqual(interloper.outcome, "accepted");
+  assert.equal(interloper.saved.state.results.length, 1);
+  assert.deepEqual(interloper.saved.state.result.submission, { kind: "impossible", option: "east" });
+
+  const production = officialRun();
+  assert.equal(production.attempt.saved.journal.draftRev, undefined);
+  assert.equal(production.attempt.saved.journal.ridge, undefined);
+  const pStore = new Map(), pStorage = { getItem: (k) => pStore.get(k) ?? null, setItem: (k, v) => pStore.set(k, v) };
+  writeRun(pStorage, production.attempt.engine, production.attempt.saved);
+  const correct = production.question.options.find((o) => o.classification === "correct").id;
+  const answer = { type: "answer", challenge: production.question.id, option: correct };
+  const first = transactRun(production.attempt.engine, pStorage, production.attempt.saved, answer, production.attempt.time);
+  assert.equal(first.outcome, "accepted");
+  assert.equal(first.saved.state.results.length, 1);
+  const repeat = transactRun(production.attempt.engine, pStorage, production.attempt.saved, answer, production.attempt.time);
+  assert.notEqual(repeat.outcome, "accepted");
+  assert.equal(repeat.saved.state.results.length, 1);
+  assert.deepEqual(readRun(pStorage, production.attempt.engine).state.results, first.saved.state.results);
+
+  const lateProduction = officialRun();
+  const lateStore = new Map(), lateStorage = { getItem: (k) => lateStore.get(k) ?? null, setItem: (k, v) => lateStore.set(k, v) };
+  writeRun(lateStorage, lateProduction.attempt.engine, lateProduction.attempt.saved);
+  const late = transactRun(lateProduction.attempt.engine, lateStorage, lateProduction.attempt.saved,
+    { type: "answer", challenge: lateProduction.question.id, option: correct }, lateProduction.attempt.state.deadline);
+  assert.equal(late.outcome, "expired");
+  assert.equal(late.saved.state.results.length, 1);
+  assert.equal(late.saved.state.results[0].timedOut, true);
+});
+
+test("AnswerInput IME Enter does not commit and a delayed edit blocks Lock in the same gesture", () => {
+  const ui = playerTestHarness(), sent = [];
+  let lockCalls = 0;
+  const props = { question: mountain.stages.recall[0], cap: 10, draftRev: "draft-1",
+    rows: [{ id: "r1", value: "Pine", rev: "rev-pine" }, { id: "r2", value: "Alder", rev: "rev-alder" }],
+    draft: { kind: "recall", guesses: ["Pine", "Alder"] },
+    change: (operation) => { sent.push(operation); return new Promise(() => {}); },
+    lock: () => { lockCalls++; } };
+  const guessInput = () => elements(ui("AnswerInput", props)).filter((node) => node.props["aria-label"]?.startsWith("Guess "));
+  const lockButton = () => elements(ui("AnswerInput", props)).find((node) => node.props.children === "Lock");
+  guessInput()[0].props.onFocus();
+  guessInput()[0].props.onChange({ target: { value: "Oak" } });
+  guessInput()[0].props.onBlur({ currentTarget: { value: "Oak" } });
+  assert.deepEqual(sent, [{ kind: "editGuess", id: "r1", from: "Pine", to: "Oak", rev: "rev-pine" }]);
+  lockButton().props.onClick();
+  assert.equal(lockCalls, 0, "unacknowledged edit must block Lock synchronously");
+  // IME composition Enter confirms the candidate; it must not blur/commit.
+  guessInput()[0].props.onFocus();
+  guessInput()[0].props.onChange({ target: { value: "Oa" } });
+  let blurred = false;
+  guessInput()[0].props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: true },
+    preventDefault() { assert.fail("IME Enter must not be prevented"); },
+    currentTarget: { blur() { blurred = true; } } });
+  assert.equal(blurred, false);
+  assert.equal(sent.length, 1);
+  guessInput()[0].props.onCompositionStart();
+  guessInput()[0].props.onKeyDown({ key: "Enter", nativeEvent: {},
+    preventDefault() { assert.fail("composing Enter must not submit"); },
+    currentTarget: { blur() { blurred = true; } } });
+  assert.equal(blurred, false);
+  guessInput()[0].props.onCompositionEnd();
+  guessInput()[0].props.onKeyDown({ key: "Enter", nativeEvent: { isComposing: false },
+    preventDefault() {}, currentTarget: { blur() { blurred = true; } } });
+  assert.equal(blurred, true);
+});
+
+test("hook queues rapid Summit selections on local intent and reports rejected locks unavailable", async () => {
+  const { Module } = require("node:module");
+  const attempt = run(); openSummit(attempt);
+  const store = new Map(), storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  writeRun(storage, attempt.engine, attempt.saved);
+  const file = require.resolve("../components/use-daily-run.ts");
+  const panel = new Module(file, module);
+  const load = Module.createRequire(file);
+  const states = [], refs = [];
+  let cursor = 0, ref = 0;
+  const fakeReact = {
+    useState(initial) {
+      const i = cursor++;
+      if (!(i in states)) states[i] = typeof initial === "function" ? initial() : initial;
+      return [states[i], (next) => { states[i] = typeof next === "function" ? next(states[i]) : next; }];
+    },
+    useRef(initial) { const i = ref++; return refs[i] ??= { current: initial }; },
+    useCallback(fn) { return fn; },
+    useEffect() {},
+  };
+  panel.require = (name) => name === "react" ? fakeReact : load(name);
+  panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, file);
+  const queue = [];
+  const locks = { request: (key, commit) => { queue.push(commit); return Promise.resolve(); } };
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: { locks } });
+  globalThis.localStorage = storage;
+  const realDateNow = Date.now;
+  Date.now = () => attempt.time;
+  try {
+    const { useDailyRun } = panel.exports;
+    const api = useDailyRun(attempt.engine);
+    const rev0 = attempt.saved.journal.draftRev;
+    const toggle = (id) => ({ type: "draftOp", challenge: "summit",
+      operation: { kind: "toggleStatement", id, selected: true, draftRev: rev0 } });
+    // Three selections arrive before React can re-render the draft between
+    // them; the third re-clicks A, so queued intent deselects it again.
+    api.send(toggle("A"));
+    api.send(toggle("B"));
+    api.send(toggle("A"));
+    assert.equal(queue.length, 3);
+    assert.deepEqual(readRun(storage, attempt.engine).state.draft.statements, []);
+    queue.shift()(); queue.shift()(); queue.shift()();
+    assert.deepEqual(readRun(storage, attempt.engine).state.draft.statements, ["B"]);
+    // A stale observation made before those commits now conflicts.
+    api.send(toggle("C"));
+    queue.shift()();
+    assert.deepEqual(readRun(storage, attempt.engine).state.draft.statements, ["B"]);
+    // A rejected Web Lock promise resolves unavailable and writes nothing.
+    locks.request = () => Promise.reject(new Error("lock unavailable"));
+    const outcome = await api.send(toggle("D"));
+    assert.equal(outcome, "unavailable");
+    assert.deepEqual(readRun(storage, attempt.engine).state.draft.statements, ["B"]);
+  } finally {
+    Date.now = realDateNow;
+    delete globalThis.localStorage;
+    if (navigatorDescriptor) Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
+  }
+});
+
+test("chainDraftOperation only rewrites observations targeting a pending link", () => {
+  const { chainDraftOperation } = require("../components/use-daily-run.ts");
+  const predecessor = { kind: "editGuess", id: "x", from: "Pine", to: "Oak", rev: "rev-pine", nextRev: "rev-oak", operationId: "op-1" };
+  // Unrelated stale observation: neither the predecessor's visible value
+  // nor its intended result, with a revision from outside the pending chain.
+  const unrelated = chainDraftOperation([predecessor],
+    { kind: "editGuess", id: "x", from: "Cedar", to: "Birch", rev: "rev-cedar-old" });
+  assert.equal(unrelated.operation.from, "Cedar");
+  assert.equal(unrelated.operation.rev, "rev-cedar-old");
+  assert.equal(unrelated.dependsOn, "op-1");
+  // Same visible value but a revision from two generations ago (ABA) must
+  // not be silently upgraded to the successor revision either.
+  const staleRev = chainDraftOperation([predecessor],
+    { kind: "editGuess", id: "x", from: "Pine", to: "Birch", rev: "rev-two-generations-ago" });
+  assert.equal(staleRev.operation.from, "Pine");
+  assert.equal(staleRev.operation.rev, "rev-two-generations-ago");
+  // Still-visible predecessor: legitimate rapid re-edit chains.
+  const visible = chainDraftOperation([predecessor],
+    { kind: "editGuess", id: "x", from: "Pine", to: "Birch", rev: "rev-pine" });
+  assert.equal(visible.operation.from, "Oak");
+  assert.equal(visible.operation.rev, "rev-oak");
+  // Intended result captured with the visible row revision (the editor
+  // shows the pending intention but the saved row still carries rev-pine).
+  const intendedUi = chainDraftOperation([predecessor],
+    { kind: "editGuess", id: "x", from: "Oak", to: "Birch", rev: "rev-pine" });
+  assert.equal(intendedUi.operation.from, "Oak");
+  assert.equal(intendedUi.operation.rev, "rev-oak");
+  // Intended result captured with the successor revision also chains.
+  const intendedRev = chainDraftOperation([predecessor],
+    { kind: "removeGuess", id: "x", from: "Oak", rev: "rev-oak" });
+  assert.equal(intendedRev.operation.from, "Oak");
+  assert.equal(intendedRev.operation.rev, "rev-oak");
+  // A third rapid edit targeting the second link's intended result, with
+  // the root revision the editor still displays, chains to the latest link.
+  const second = { kind: "editGuess", id: "x", from: "Oak", to: "Birch", rev: "rev-oak", nextRev: "rev-birch", operationId: "op-2" };
+  const third = chainDraftOperation([predecessor, second],
+    { kind: "editGuess", id: "x", from: "Birch", to: "Hazel", rev: "rev-pine" });
+  assert.equal(third.operation.from, "Birch");
+  assert.equal(third.operation.rev, "rev-birch");
+  assert.equal(third.dependsOn, "op-2");
+  // Cross-row operations are never rewritten by another row's intentions.
+  const crossRow = chainDraftOperation([predecessor],
+    { kind: "editGuess", id: "y", from: "Alder", to: "Hazel", rev: "rev-alder" });
+  assert.equal(crossRow.operation.from, "Alder");
+  assert.equal(crossRow.operation.rev, "rev-alder");
+  assert.equal(crossRow.dependsOn, undefined);
+});
+
+test("coordinator declines unrelated stale queued edits but preserves valid rapid chains", () => {
+  const { Module } = require("node:module");
+  const { transactRun } = require("../components/use-daily-run.ts");
+  const attempt = run(); openRecall(attempt);
+  draft(attempt, { kind: "recall", guesses: ["Pine"] });
+  const store = new Map(), storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  writeRun(storage, attempt.engine, attempt.saved);
+  const rowId = attempt.saved.journal.ridge.rows[0].id;
+  const file = require.resolve("../components/use-daily-run.ts");
+  const panel = new Module(file, module);
+  const load = Module.createRequire(file);
+  const states = [], refs = [];
+  let cursor = 0, ref = 0;
+  const fakeReact = {
+    useState(initial) {
+      const i = cursor++;
+      if (!(i in states)) states[i] = typeof initial === "function" ? initial() : initial;
+      return [states[i], (next) => { states[i] = typeof next === "function" ? next(states[i]) : next; }];
+    },
+    useRef(initial) { const i = ref++; return refs[i] ??= { current: initial }; },
+    useCallback(fn) { return fn; },
+    useEffect() {},
+  };
+  panel.require = (name) => name === "react" ? fakeReact : load(name);
+  panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, file);
+  const queue = [];
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
+    locks: { request: (key, commit) => { queue.push(commit); return Promise.resolve(); } },
+  } });
+  globalThis.localStorage = storage;
+  const realDateNow = Date.now;
+  Date.now = () => attempt.time;
+  const drain = () => { while (queue.length) queue.shift()(); };
+  const stored = () => readRun(storage, attempt.engine);
+  const storedRev = () => stored().journal.ridge.rows[0].rev;
+  try {
+    const { useDailyRun } = panel.exports;
+    const api = useDailyRun(attempt.engine);
+    const edit = (from, to, rev) => ({ type: "draftOp", challenge: "permits",
+      operation: { kind: "editGuess", id: rowId, from, to, rev } });
+    // Finding A reproduction: a queued edit whose observation (Cedar at an
+    // old revision) matches neither the pending predecessor's visible Pine
+    // nor its intended Oak must decline, not be rewritten onto Oak.
+    api.send(edit("Pine", "Oak", storedRev()));
+    api.send(edit("Cedar", "Birch", "rev-cedar-old"));
+    assert.equal(queue.length, 2);
+    drain();
+    assert.deepEqual(stored().state.draft.guesses, ["Oak"]);
+    // Same visible value with a two-generations-old revision (ABA) declines.
+    api.send(edit("Oak", "Maple", storedRev()));
+    api.send(edit("Oak", "Hazel", "rev-two-generations-ago"));
+    drain();
+    assert.deepEqual(stored().state.draft.guesses, ["Maple"]);
+    // Valid still-visible rapid chain still applies both edits in order:
+    // the second edit captures the still-visible Maple and its revision.
+    const revMaple = storedRev();
+    api.send(edit("Maple", "Rowan", revMaple));
+    api.send(edit("Maple", "Hazel", revMaple));
+    drain();
+    assert.deepEqual(stored().state.draft.guesses, ["Hazel"]);
+    // Intended-result chain: the editor shows the pending Juniper but the
+    // saved row revision is still the predecessor's, and that still chains.
+    const revHazel = storedRev();
+    api.send(edit("Hazel", "Juniper", revHazel));
+    api.send(edit("Juniper", "Birch", revHazel));
+    drain();
+    assert.deepEqual(stored().state.draft.guesses, ["Birch"]);
+    // A validly chained dependent still declines when its predecessor does:
+    // a remote tab edits Birch -> Maple first.
+    const remote = transactRun(attempt.engine, storage, stored(),
+      { type: "draftOp", challenge: "permits", operation: { kind: "editGuess", id: rowId, from: "Birch", to: "Maple", rev: storedRev() } },
+      attempt.time);
+    assert.equal(remote.outcome, "accepted");
+    const revBirch = remote.saved.journal.ridge.rows[0].rev;
+    void revBirch;
+    api.send(edit("Birch", "Oak", "rev-birch-old"));
+    api.send(edit("Birch", "Hazel", "rev-birch-old"));
+    drain();
+    assert.deepEqual(stored().state.draft.guesses, ["Maple"]);
+  } finally {
+    Date.now = realDateNow;
+    delete globalThis.localStorage;
+    if (navigatorDescriptor) Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
+  }
+});
+
+test("stale queued load and tick callbacks do not write after cleanup, submitted edits still complete", () => {
+  const { Module } = require("node:module");
+  const attempt = run(); openRecall(attempt);
+  draft(attempt, { kind: "recall", guesses: ["Pine"] });
+  const key = runKey(attempt.engine);
+  const asSchema2 = (journal) => {
+    const copy = structuredClone(journal);
+    copy.schema = 2;
+    delete copy.draftRev;
+    copy.ridge.rows = copy.ridge.rows.map(({ id, value }) => ({ id, value }));
+    return JSON.stringify(copy);
+  };
+  const store = new Map([[key, asSchema2(attempt.saved.journal)]]);
+  const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+  const file = require.resolve("../components/use-daily-run.ts");
+  const panel = new Module(file, module);
+  const load = Module.createRequire(file);
+  const states = [], refs = [], effects = [];
+  let cursor = 0, ref = 0;
+  const fakeReact = {
+    useState(initial) {
+      const i = cursor++;
+      if (!(i in states)) states[i] = typeof initial === "function" ? initial() : initial;
+      return [states[i], (next) => { states[i] = typeof next === "function" ? next(states[i]) : next; }];
+    },
+    useRef(initial) { const i = ref++; return refs[i] ??= { current: initial }; },
+    useCallback(fn) { return fn; },
+    useEffect(fn) { effects.push(fn); },
+  };
+  panel.require = (name) => name === "react" ? fakeReact : load(name);
+  panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText, file);
+  const queue = [];
+  const navigatorDescriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator");
+  Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
+    locks: { request: (k, commit) => { queue.push(commit); return Promise.resolve(); } },
+  } });
+  globalThis.localStorage = storage;
+  globalThis.window = { addEventListener() {}, removeEventListener() {} };
+  globalThis.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
+  const realDateNow = Date.now;
+  Date.now = () => attempt.time;
+  const schemaOf = () => JSON.parse(store.get(key)).schema;
+  try {
+    const { useDailyRun } = panel.exports;
+    const api = useDailyRun(attempt.engine);
+    const mount = effects[0];
+    assert.equal(typeof mount, "function");
+    const cleanup1 = mount();
+    assert.equal(queue.length, 1, "first mount queues its load");
+    cleanup1();
+    const cleanup2 = mount();
+    assert.equal(queue.length, 2, "remount queues a fresh load");
+    queue.shift()();
+    assert.equal(schemaOf(), 2, "obsolete load callback must not migrate/write after cleanup");
+    queue.shift()();
+    assert.equal(schemaOf(), 3, "current load migrates exactly once");
+    // A draft operation submitted before cleanup is legitimate intent: it
+    // still completes durably even though its adoption is discarded.
+    const rev = readRun(storage, attempt.engine).journal.ridge.rows[0].rev;
+    api.send({ type: "draftOp", challenge: "permits",
+      operation: { kind: "editGuess", id: readRun(storage, attempt.engine).journal.ridge.rows[0].id, from: "Pine", to: "Oak", rev } });
+    cleanup2();
+    const cleanup3 = mount();
+    assert.equal(queue.length, 2);
+    queue.shift()();
+    assert.deepEqual(readRun(storage, attempt.engine).state.draft.guesses, ["Oak"]);
+    queue.shift()();
+    // An obsolete tick queued before cleanup likewise must not write.
+    store.set(key, asSchema2(readRun(storage, attempt.engine).journal));
+    api.send({ type: "tick" });
+    cleanup3();
+    const cleanup4 = mount();
+    queue.shift()();
+    assert.equal(schemaOf(), 2, "obsolete tick callback must not migrate/write after cleanup");
+    queue.shift()();
+    assert.equal(schemaOf(), 3);
+    cleanup4();
+  } finally {
+    Date.now = realDateNow;
+    delete globalThis.localStorage;
+    delete globalThis.window;
+    delete globalThis.document;
+    if (navigatorDescriptor) Object.defineProperty(globalThis, "navigator", navigatorDescriptor);
+  }
 });

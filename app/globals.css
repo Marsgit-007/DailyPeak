@@ -144,7 +144,7 @@ h1, h2, h3, p { margin: 0; }
   paint-order: stroke fill;
   text-shadow: 0 0 15px #f4f0e651;
 }
-.lab:not(.custom-sky):has(.landscape[data-tone="dark"]) :is(.scene-caption, .brand) { text-shadow: 0 1px 12px #162139ae; }
+.lab:not(.custom-sky):has(.landscape[data-tone="dark"]) :is(.scene-caption, .brand, .daily-brand) { text-shadow: 0 1px 12px #162139ae; }
 .lab.custom-sky {
   --scene-ink: #2f2434;
   --scene-secondary: #453449;
@@ -537,9 +537,9 @@ h1, h2, h3, p { margin: 0; }
 
 .daily-game { --daily-margin: max(1rem, env(safe-area-inset-left)); }
 .daily-brand {
-  color: #fff6e5; position: absolute; z-index: 2; display: flex; align-items: flex-start; gap: .65rem;
+  color: var(--scene-ink); position: absolute; z-index: 2; display: flex; align-items: flex-start; gap: .65rem;
   inset: max(1.2rem, env(safe-area-inset-top)) auto auto var(--daily-margin);
-  padding: .55rem .75rem; background: #202e37bc; border-radius: .4rem;
+  padding: .2rem 0; text-shadow: 0 0 15px #f4f0e651;
 }
 .daily-brand p { font: 1.2rem var(--serif); }
 .daily-brand :is(time, .daily-fixture) { display: block; font-size: .72rem; }
@@ -547,9 +547,21 @@ h1, h2, h3, p { margin: 0; }
 .daily-panel {
   position: absolute; z-index: 3; inset: auto auto max(1rem, env(safe-area-inset-bottom)) var(--daily-margin);
   width: min(27rem, calc(100% - var(--daily-margin) - max(1rem, env(safe-area-inset-right))));
-  max-height: min(52dvh, 39rem); overflow: auto; overscroll-behavior: contain;
-  padding: clamp(1rem, 2.6vw, 1.75rem); display: grid; gap: .7rem;
-  border-radius: .55rem; background: #f9f5eaf2; box-shadow: 0 10px 42px #1a293a38;
+  max-height: min(58dvh, 39rem); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin;
+  padding: clamp(1rem, 2.6vw, 1.75rem); display: flex; flex-direction: column; gap: .7rem;
+  border: 1px solid #fff9ed8c; border-radius: 1rem;
+  background: color-mix(in srgb, var(--paper) 92%, transparent);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 10px 36px #1a293a2e;
+}
+.daily-panel-head {
+  position: sticky; top: calc(-1 * clamp(1rem, 2.6vw, 1.75rem)); z-index: 1;
+  display: grid; gap: .35rem; justify-items: start;
+  margin: calc(-1 * clamp(1rem, 2.6vw, 1.75rem)) calc(-1 * clamp(1rem, 2.6vw, 1.75rem)) .1rem;
+  padding: clamp(1rem, 2.6vw, 1.75rem) clamp(1rem, 2.6vw, 1.75rem) .45rem;
+  border-radius: 1rem 1rem 0 0;
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
+  backdrop-filter: blur(10px);
 }
 .daily-panel h1 { color: var(--midnight); font: clamp(1.45rem, 2.7vw, 2.25rem)/1.08 var(--serif); }
 .daily-panel h1:focus { outline: none; }
@@ -557,33 +569,76 @@ h1, h2, h3, p { margin: 0; }
 .daily-stage { color: var(--alpine); font-size: .75rem; font-weight: 650; }
 .daily-stage span { font-weight: 450; }
 .daily-panel button, .daily-panel select, .daily-panel input:not([type="radio"]),
-.daily-transition button, .daily-date :is(input, button) {
-  min-height: 44px; border-radius: .35rem; border: 1px solid #7d8b7f; background: var(--paper); color: var(--ink); padding: .4rem .65rem;
+.daily-date :is(input, button) {
+  min-height: 48px; border-radius: .5rem; border: 1px solid #7d8b7f; background: var(--paper); color: var(--ink); padding: .45rem .7rem;
 }
-.daily-panel .daily-primary { justify-self: start; background: var(--alpine); border-color: var(--alpine); color: var(--paper); padding-inline: 1rem; }
+.daily-panel select, .daily-panel input:not([type="radio"]) { font-size: 16px; }
+.daily-panel .daily-primary {
+  width: 100%; min-height: 52px; align-self: stretch;
+  background: var(--alpine); border-color: var(--alpine); color: var(--paper);
+  padding-inline: 1rem; font-weight: 650;
+}
 .daily-panel button:disabled { opacity: .58; }
-.daily-choices { padding: 0; margin: 0; border: 0; display: grid; gap: .35rem; }
-.daily-choices label { display: flex; align-items: center; gap: .5rem; min-height: 44px; }
+.daily-choices { padding: 0; margin: 0; border: 0; display: grid; gap: .45rem; }
+.daily-choices label { display: flex; align-items: center; gap: .5rem; min-height: 48px; }
+.daily-choices button { width: 100%; min-height: 52px; text-align: left; line-height: 1.4; padding: .7rem .8rem; }
+.daily-summit-choices button { line-height: 1.5; padding: .8rem; }
+.daily-panel--finalFive .daily-panel-head { position: static; }
+.daily-panel-body { display: flex; flex-direction: column; gap: .7rem; }
+@media (max-height: 700px) {
+  .daily-panel--impossible .daily-panel-head { position: static; }
+  .daily-panel--recall { max-height: min(84dvh, 39rem); overflow: hidden; }
+  .daily-panel--recall .daily-panel-head { position: static; flex: none; max-height: 64dvh; overflow: auto; }
+  .daily-panel--recall .daily-panel-body { min-height: 0; overflow: auto; }
+}
 .daily-choices [aria-pressed="true"] { background: #d9e4d8; border-color: var(--alpine); }
 .daily-mode, .daily-guess { display: flex; align-items: center; gap: .5rem; }
-.daily-guess input { flex: 1; min-width: 0; }
+.daily-mode select { flex: 1; min-width: 0; }
+.daily-guess input { flex: 1; min-width: 0; min-height: 52px; }
+.daily-guess button { min-height: 52px; }
 .daily-guesses, .daily-result { margin: 0; padding-inline-start: 1.3rem; }
-.daily-guesses { display: flex; flex-wrap: wrap; gap: .25rem; padding-inline-start: 0; list-style: none; }
-.daily-timer { font-variant-numeric: tabular-nums; color: var(--alpine); font-weight: 650; }
-.daily-simulation { display: flex; flex-wrap: wrap; gap: .35rem; border-top: 1px solid var(--line); padding-top: .5rem; }
-.daily-simulation button { font-size: .75rem; }
-.daily-transition, .daily-storage, .daily-date {
+.daily-guesses { display: grid; gap: .4rem; padding-inline-start: 0; list-style: none; }
+.daily-guesses li { display: flex; align-items: center; gap: .5rem; }
+.daily-guesses input { flex: 1; min-width: 0; }
+.daily-guesses button { flex: none; min-width: 48px; min-height: 48px; font-size: 1.15rem; line-height: 1; }
+.daily-count { color: var(--alpine); font-weight: 650; font-variant-numeric: tabular-nums; margin: 0; }
+.daily-notice { color: var(--midnight); line-height: 1.45; margin: 0; }
+.daily-timer {
+  font-variant-numeric: tabular-nums; color: var(--alpine); font-weight: 650; margin: 0;
+  display: inline-flex; align-items: center; min-height: 32px; padding: .15rem .55rem;
+  border: 1px solid var(--line); border-radius: 999px; background: #fffdf6cc;
+}
+.daily-skip {
+  left: var(--daily-margin); top: max(1rem, env(safe-area-inset-top, 0px));
+  min-height: 44px; padding: .65rem .9rem;
+  /* The traversal scene covers the viewport: a hover-only skip control can
+     never be reached by pointer, so the daily skip stays visible/clickable. */
+  opacity: 1; pointer-events: auto;
+}
+.daily-skip:hover { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .daily-skip { opacity: 1; pointer-events: auto; } }
+.lab.daily-game .traversal-discovery { display: none; }
+.lab.is-traversal .daily-storage { display: none; }
+body:has(.lab.is-traversal) .daily-date { display: none; }
+.daily-storage, .daily-date {
   position: absolute; z-index: 4; border-radius: .45rem; background: var(--midnight); color: var(--parchment);
   padding: .45rem .6rem; font-size: .8rem;
 }
-.daily-transition { inset: auto auto max(1rem, env(safe-area-inset-bottom)) var(--daily-margin); display: flex; align-items: center; gap: .6rem; }
 .daily-storage { inset: auto max(1rem, env(safe-area-inset-right)) 1rem auto; }
+.daily-date input { font-size: 16px; min-width: 0; }
 .daily-date {
   inset: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right)) auto auto;
   display: flex; align-items: center; gap: .35rem;
 }
 @media (max-width: 550px) {
   .daily-date { inset: 5.6rem auto auto max(1rem, env(safe-area-inset-left)); }
+}
+@media (max-height: 700px) {
+  body:has(.daily-date) .lab.daily-game { height: calc(100dvh - 54px); }
+  .daily-date {
+    inset: auto max(1rem, env(safe-area-inset-right)) max(.35rem, env(safe-area-inset-bottom)) auto;
+    width: min(18rem, calc(100% - 2rem));
+  }
 }
 .reveal-results {
   position: absolute; z-index: 2; inset: 14% auto 8% max(var(--edge), 5vw);

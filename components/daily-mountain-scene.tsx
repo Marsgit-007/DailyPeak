@@ -33,9 +33,9 @@ const noMotion = () => window.matchMedia(motionQuery).matches;
 const noop = () => {};
 const height = goatSilhouetteHeight * goatScale(defaultGoat.scale);
 
-export const DailyMountainScene = memo(function DailyMountainScene({ daily, altitude, request, succeeded, skip, onDone, prepareDestinations }:
+export const DailyMountainScene = memo(function DailyMountainScene({ daily, altitude, request, succeeded, skip, onDone, prepareDestinations, entry }:
   { daily: DailyIdentity; altitude: number; request?: VisualRequest; succeeded: boolean; skip?: string;
-    onDone: (id: string) => void; prepareDestinations?: readonly number[] }) {
+    onDone: (id: string) => void; prepareDestinations?: readonly number[]; entry?: boolean }) {
   const environment = environmentalJourneys[daily.scenario];
   const [clock] = useState(() => new LightingClock(environment.lighting.start));
   const [weather] = useState(() => new WeatherRuntime(defaultWeather, environment.weather));
@@ -117,11 +117,11 @@ export const DailyMountainScene = memo(function DailyMountainScene({ daily, alti
     <Landscape settings={settings} palette={palettes[defaults.palette]} clock={clock} mode="automatic"
       journey={environment.lighting} reducedMotion={reduced} weather={weather} weatherOptions={defaultWeather}
       moonWildlife={false} world={world} archetype={defaultMountain.archetype} mountainVisible
-      camera={defaultCamera} cinematic={camera} ascent={defaultAscent} reveal={defaultReveal} kinetic={defaultKinetic}
-      reviewCamera={false} guides={defaultMountainGuides} preview traversal={revealing ? completion.traversal : traversal}
+      camera={entry ? { ...defaultCamera, framing: "full" } : defaultCamera} cinematic={camera} ascent={defaultAscent} reveal={defaultReveal} kinetic={defaultKinetic}
+      reviewCamera={Boolean(entry)} guides={defaultMountainGuides} preview traversal={entry ? undefined : revealing ? completion.traversal : traversal}
       traversalOptions={defaultTraversal} traversalTerrain={terrain} goat={defaultGoat} goatAnimation={revealing ? revealGoat : goat}
       completion={revealing ? completion : undefined} completionOptions={defaultCompletion}
       completionSource={phase === "ascent" || phase === "cloud"} />
-    {!revealing && <TraversalOverlay traversal={traversal} indicator />}
+    {!revealing && !entry && <TraversalOverlay traversal={traversal} indicator />}
   </>;
 });
