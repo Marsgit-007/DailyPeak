@@ -9,7 +9,7 @@ import { advanceSummitReveal, summitRevealView } from "../game/summit-reveal";
 import { Timer } from "./stage-timer";
 import { DailyMountainScene } from "./daily-mountain-scene";
 import { useDailyRun, type OperationOutcome } from "./use-daily-run";
-import { DailyShell, ScenePanel } from "./daily-shell";
+import { DailyShell, ExpeditionTitle, ScenePanel, useOpening } from "./daily-shell";
 import { AnswerReveal } from "./base-camp-game";
 import type { DraftOperation } from "./use-daily-run";
 import type { RidgeRow } from "../game/storage";
@@ -379,6 +379,9 @@ export function DailyGame({ engine, startGuard, onStartBlocked }: {
   const altitude = state.phase === "intro" ? 0 : state.phase === "resolved" ? state.result.from : state.altitude;
   const challenge = state.phase === "active" ? engine.get(state.stage, state.challenge) : undefined;
   const visualDone = useCallback((id: string) => send({ type: "visualDone", id }), [send]);
+  const opening = useOpening();
+  const approaching = opening.departing && state.phase === "category" && state.stage === "impossible";
+  const entry = state.phase === "intro" || approaching;
   let panel: ReactNode;
   if (status === "recovery") panel = <ScenePanel stage="impossible" title="Saved attempt needs review">
     <p>The saved attempt was removed. Reload to check the latest saved attempt before continuing.</p>
@@ -390,16 +393,15 @@ export function DailyGame({ engine, startGuard, onStartBlocked }: {
   else if (status === "incompatible") panel = <ScenePanel stage="impossible" title="Saved attempt unavailable">
     <p>{fixture ? "Choose another fixture date to test a fresh run." : "This saved attempt could not be restored."}</p>
   </ScenePanel>;
-  else if (state.phase === "intro") panel = <ScenePanel stage="impossible" title="A mountain awaits">
-    <p>{fixture ? "Take Snowball from Base Camp to the top of today’s fixture." : "Set out with Snowball from Base Camp."}</p>
-    {fixture && <label className="daily-mode">Timing mode <select value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
-      <option value="standard">Standard</option><option value="extended">Extended</option><option value="untimed">Untimed</option>
-    </select></label>}
-    <button className="daily-primary" type="button" disabled={status === "loading"} onClick={() => {
+  else if (entry) panel = <ExpeditionTitle disabled={status === "loading"} leaving={approaching} begin={() => {
       if (startGuard && !startGuard()) { onStartBlocked?.(); return; }
+      opening.begin();
       void send({ type: "start", mode: fixture ? mode : "standard" });
-    }}>Begin</button>
-  </ScenePanel>;
+    }}>
+      {fixture && <label className="daily-mode">Timing mode <select value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
+        <option value="standard">Standard</option><option value="extended">Extended</option><option value="untimed">Untimed</option>
+      </select></label>}
+    </ExpeditionTitle>;
   else if (state.phase === "category") panel = <ScenePanel stage={state.stage} title="Choose your trail" focus>
     <div className="daily-choices">{challenges(mountain, state.stage).map((q) => <button key={q.id} type="button"
       onClick={() => { void send({ type: "choose", challenge: q.id }); }}>{q.category}</button>)}</div>
@@ -445,9 +447,10 @@ export function DailyGame({ engine, startGuard, onStartBlocked }: {
     {fixture && <FixtureRecap state={state} />}
   </ScenePanel>;
 
-  return <DailyShell daily={mountain} fixture={fixture} traversal={state.phase === "visual"} scene={<DailyMountainScene daily={mountain} altitude={altitude} request={request}
-    succeeded={succeeded} skip={skip} onDone={visualDone} entry={state.phase === "intro"} />}>
+  return <DailyShell daily={mountain} fixture={fixture} entry={entry} traversal={state.phase === "visual" || approaching} scene={<DailyMountainScene daily={mountain} altitude={altitude} request={request}
+    succeeded={succeeded} skip={skip} onDone={visualDone} entry={entry} onArrival={approaching ? opening.arrive : undefined} />}>
     {panel}
+    {approaching && <button autoFocus type="button" className="reveal-skip daily-skip" onClick={opening.arrive}>Skip approach</button>}
     {status === "memory" && fixture && <p className="daily-storage" role="status">Local storage is unavailable. Progress is kept for this tab only and is not shared between tabs.</p>}
   </DailyShell>;
 }

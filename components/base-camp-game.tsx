@@ -7,7 +7,7 @@ import type { BaseCampMountain, Impossible, ImpossibleClass } from "../game/dail
 import type { Mode, StageResult } from "../game/run";
 import { readRun } from "../game/storage";
 import { DailyMountainScene } from "./daily-mountain-scene";
-import { DailyShell, ScenePanel } from "./daily-shell";
+import { DailyShell, ExpeditionTitle, ScenePanel, useOpening } from "./daily-shell";
 import { Timer } from "./stage-timer";
 import { useDailyRun } from "./use-daily-run";
 
@@ -55,6 +55,9 @@ export function BaseCampGame({ mountain, startGuard, onStartBlocked }: {
   const result = state.phase === "resolved" ? state.result : state.phase === "complete" ? state.results.at(-1) : undefined;
   const question = mountain.stages.impossible.find(({ id }) => id === (state.phase === "active" ? state.challenge : result?.challenge));
   const fixture = mountain.publication === "fixture";
+  const opening = useOpening();
+  const approaching = opening.departing && state.phase === "category" && state.stage === "impossible";
+  const entry = state.phase === "intro" || approaching;
   let panel: ReactNode;
 
   if (status === "recovery") {
@@ -67,19 +70,16 @@ export function BaseCampGame({ mountain, startGuard, onStartBlocked }: {
       <p>{status === "memory" ? "DailyPeak needs browser storage to keep your daily attempt and its deadline."
         : "This Daily Mountain’s saved attempt could not be restored."}</p>
     </ScenePanel>;
-  } else if (state.phase === "intro") {
-    panel = <ScenePanel stage="impossible" title="A mountain awaits">
-      <p>Choose a trail and set out with Snowball.</p>
-      <label className="daily-mode">Timing mode <select disabled={status === "loading"} value={mode}
-        onChange={(event) => setMode(event.target.value as Mode)}>
-        <option value="standard">Standard · {baseCampRules.timeMs.standard.impossible / 1000} s</option>
-        <option value="extended">Accessibility · {baseCampRules.timeMs.extended.impossible / 1000} s</option>
-      </select></label>
-      <button type="button" className="daily-primary" disabled={status === "loading"} onClick={() => {
-        if (startGuard && !startGuard()) { onStartBlocked?.(); return; }
-        void send({ type: "start", mode });
-      }}>Begin</button>
-    </ScenePanel>;
+  } else if (entry) {
+    panel = <ExpeditionTitle legacy disabled={status === "loading"} leaving={approaching} begin={() => {
+      if (startGuard && !startGuard()) { onStartBlocked?.(); return; }
+      opening.begin();
+      void send({ type: "start", mode: fixture ? mode : "standard" });
+    }}>
+      {fixture && <label className="daily-mode">Timing mode <select value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
+        <option value="standard">Standard</option><option value="extended">Extended</option>
+      </select></label>}
+    </ExpeditionTitle>;
   } else if (state.phase === "category" && state.stage === "impossible") {
     panel = <ScenePanel stage="impossible" title="Choose your trail" focus>
       <div className="daily-choices">{mountain.stages.impossible.map((item) => <button key={item.id} type="button"
@@ -128,9 +128,10 @@ export function BaseCampGame({ mountain, startGuard, onStartBlocked }: {
     </ScenePanel>;
   }
 
-  return <DailyShell daily={mountain} fixture={fixture} traversal={state.phase === "visual"} scene={<DailyMountainScene daily={mountain} altitude={altitude}
-    request={request} skip={skip} onDone={finish} succeeded={false} prepareDestinations={destinations} entry={state.phase === "intro"} />}>
+  return <DailyShell daily={mountain} fixture={fixture} entry={entry} traversal={state.phase === "visual" || approaching} scene={<DailyMountainScene daily={mountain} altitude={altitude}
+    request={request} skip={skip} onDone={finish} succeeded={false} prepareDestinations={destinations} entry={entry} onArrival={approaching ? opening.arrive : undefined} />}>
     {panel}
+    {approaching && <button autoFocus type="button" className="reveal-skip daily-skip" onClick={opening.arrive}>Skip approach</button>}
   </DailyShell>;
 }
 

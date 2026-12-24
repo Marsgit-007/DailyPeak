@@ -8,6 +8,7 @@ import { restoreRun, runKey, type SavedRun } from "../game/storage";
 import type { RunEngine } from "../game/run";
 import { BaseCampGame } from "./base-camp-game";
 import { DailyGame } from "./daily-game";
+import { DailyMountainScene } from "./daily-mountain-scene";
 import { ScenePanel } from "./daily-shell";
 
 export type OfficialMountainPayload = { mountain: DailyMountain; current: boolean };
@@ -273,10 +274,13 @@ export function OfficialDailyEntry(props: {
   if (!selection) return <ScenePanel stage="impossible" title="Loading your expedition">
     <p>Checking today’s Mountain…</p>
   </ScenePanel>;
-  if (selection.kind === "unavailable") return <ScenePanel stage="impossible" title="Today’s Mountain is resting">
+  if (selection.kind === "unavailable") return <main className="lab daily-game resting">
+    <DailyMountainScene daily={props.legacyToday} altitude={0} entry succeeded={false} onDone={() => {}} />
+    <ScenePanel stage="impossible" title="Today’s Mountain is resting">
     <p>Today’s expedition is temporarily unavailable. Please check back soon.</p>
     <button className="daily-primary" type="button" onClick={handleSwitch}>{showSwitch ? "Switch to today" : "Check again"}</button>
-  </ScenePanel>;
+    </ScenePanel>
+  </main>;
 
   const switchPanel = showSwitch ? <ScenePanel stage="impossible" title="A new day">
     <p>A new Mountain is available for today.</p>

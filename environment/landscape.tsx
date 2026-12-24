@@ -22,6 +22,9 @@ import { generateTerrain, seededRandom, worldSize, type Ridge } from "./terrain"
 import type { WeatherOptions, WeatherRuntime } from "./weather";
 import { weatherLighting } from "./weather-lighting";
 import { Clouds, Precipitation, ValleyFog, WeatherDefinitions } from "./weather-markup";
+import { lightValley } from "./expedition-light";
+import { openingShot, type OpeningCamera } from "./opening";
+import { OpeningForest } from "./opening-forest";
 import { VerticalScene } from "./vertical-scene";
 import type { GoatAnimation, GoatOptions } from "./goat-motion";
 import { MountainGoat } from "./mountain-goat";
@@ -30,6 +33,8 @@ import { traversalBiome, type TraversalTerrain } from "./vertical-terrain";
 import { soften, traversalDetail, traversalFocus, traversalScale, unit, type TraversalOptions, type VerticalTraversal } from "./vertical-traversal";
 
 type LandscapeProps = {
+  expedition?: boolean;
+  opening?: OpeningCamera;
   settings: Settings;
   palette: Palette;
   mode: LightingMode;
@@ -185,8 +190,8 @@ function lightingPaint(state: LightingState, palette: Palette, terrain: Ridge[],
   const sunRadius = sun.radius * worldSize;
   const moonRadius = moon.radius * worldSize;
   const scatterY = Math.min(solarY + 51, 530 - portrait * 48);
-  const solarBloom = 148 + sunRadius * 1.75;
-  const lunarBloom = 68 + moonRadius * 2.05;
+  const solarBloom = 208 + sunRadius * 2.25;
+  const lunarBloom = 138 + moonRadius * 2.35;
   const civilHorizon = Math.max(0, 1 - Math.abs(sun.altitude) * 2.45);
   const paint: Paint = {
     "--sky-top": cssColor(state.sky[0]),
@@ -194,7 +199,7 @@ function lightingPaint(state: LightingState, palette: Palette, terrain: Ridge[],
     "--sky-horizon": cssColor(state.sky[2]),
     "--mist": cssColor(mist),
     "--sun-color": light,
-    "--sun-core": cssColor(tint([255, 250, 233], state.sunColor, 0.27)),
+    "--sun-core": "#ffffee",
     "--moon-color": lunar,
     "--sun-position": place(solarX, solarY, sunRadius / aspect, sunRadius),
     "--moon-position": place(lunarX, lunarY, moonRadius / aspect, moonRadius),
@@ -244,13 +249,13 @@ function darkSky(state: LightingState) {
 }
 
 export const Landscape = memo(function Landscape({
-  settings, palette, mode, journey, clock, reducedMotion, weather, weatherOptions, moonWildlife,
+  expedition, opening, settings, palette, mode, journey, clock, reducedMotion, weather, weatherOptions, moonWildlife,
   world: mainWorld, archetype, mountainVisible, camera, cinematic, ascent, reveal, kinetic, reviewCamera, guides, preview,
   traversal, traversalOptions, traversalTerrain, goat, goatAnimation, completion, completionOptions, completionSource,
 }: LandscapeProps) {
   const id = useId();
   const { seed, layers, height, ruggedness, parallax } = settings;
-  const { surface, viewport, aspect } = useCamera(parallax && !ascent.reduced && !traversal);
+  const { surface, viewport, aspect } = useCamera(parallax && !expedition && !ascent.reduced && !traversal);
   const fogSurface = useRef<HTMLCanvasElement>(null);
   const terrain = useMemo(() => generateTerrain({ seed, layers, height, ruggedness }, aspect),
     [seed, layers, height, ruggedness, aspect]);
@@ -277,7 +282,8 @@ export const Landscape = memo(function Landscape({
   const overlook = mountainVisible && reviewCamera && (camera.framing === "summit" || camera.framing === "ridge");
   const [initial] = useState(() => {
     const state = evaluateLighting(clock.getFrame(), journey, mode, palette, settings, reducedMotion);
-    const lit = weatherLighting(state, weather.getFrame().state);
+    const base = weatherLighting(state, weather.getFrame().state);
+    const lit = expedition ? lightValley(base, portrait) : base;
     return { paint: lightingPaint(lit, palette, terrain, aspect, portrait), dark: darkSky(lit) };
   });
   const previous = useRef<Paint>(initial.paint);
@@ -436,6 +442,22 @@ export const Landscape = memo(function Landscape({
     });
   }, [surface, usingAscent, cinematic, ascent, reveal, kinetic, mainWorld, mainCamera, viewport, reducedMotion, guides, preview, snowInView,
     terrain, traversal, completion, weather, weatherOptions.effects.foreground]);
+
+  useLayoutEffect(() => {
+    if (!opening) return;
+    const svg = surface.current!;
+    const summit = svg.querySelector("[data-opening-mountain]")!;
+    const trees = svg.querySelector("[data-opening-forest]")!;
+    const camp = svg.querySelector("[data-completion-source]");
+    return opening.subscribe((progress) => {
+      const shot = openingShot(progress, aspect);
+      summit.setAttribute("transform", shot.summit);
+      summit.setAttribute("opacity", number(shot.wide));
+      trees.setAttribute("transform", shot.trees);
+      camp?.setAttribute("transform", shot.camp);
+      camp?.setAttribute("opacity", number(shot.close));
+    });
+  }, [opening, aspect, traversal, surface]);
 
   useLayoutEffect(() => {
     if (!traversal) return;
@@ -624,11 +646,11 @@ export const Landscape = memo(function Landscape({
           storm: climate.storm * (1 - .65 * air), rain: climate.rain * (1 - .65 * air),
         }) : groundLight;
         const light = air ? { ...sky, terrainWeather: groundLight.terrainWeather } : groundLight;
-        state = { ...light, haze: Math.min(1, light.haze * amounts.distant / 0.68) };
+        state = { ...(expedition ? lightValley(light, portrait) : light), haze: Math.min(1, light.haze * amounts.distant / 0.68) };
         if (weatherOptions.profiling.lighting) {
           const paint = lightingPaint(state, palette, terrain, aspect, portrait);
           paintLighting(paint, initialized ? previous.current : undefined);
-          if ((mountainVisible && !traversal) || completion) {
+          if ((mountainVisible && (!traversal || opening)) || completion) {
             const overlappingPrecipitation = frame.state.rain + frame.state.snow > 1;
             paintMountain(state, explicit || !overlappingPrecipitation);
           }
@@ -685,7 +707,7 @@ export const Landscape = memo(function Landscape({
     });
   }, [clock, journey, mode, palette, settings, reducedMotion, terrain, aspect, portrait, surface,
     weather, weatherOptions, clouds, particles, wildlife, moonWildlife, fogBanks, viewport, archetype, mainWorld, mountainVisible,
-    snowInView, reveal.flag, reveal.reduced, cinematic, traversal, completion]);
+    expedition, opening, snowInView, reveal.flag, reveal.reduced, cinematic, traversal, completion]);
 
   return <>
     <svg ref={surface} className="landscape" aria-hidden="true" viewBox="0 0 1000 1000"
@@ -715,6 +737,19 @@ export const Landscape = memo(function Landscape({
           <stop stopColor="#294d88" />
           <stop offset=".78" stopColor="#6481a4" stopOpacity="0" />
         </linearGradient>}
+        {expedition && <>
+          <radialGradient id={`${id}-scattering`}>
+            <stop stopColor="#fffdda" stopOpacity=".56" />
+            <stop offset=".28" stopColor="#ffedac" stopOpacity=".38" />
+            <stop offset=".55" stopColor="#ffac66" stopOpacity=".17" />
+            <stop offset="1" stopColor="#ff9066" stopOpacity="0" />
+          </radialGradient>
+          <radialGradient id={`${id}-silver`}>
+            <stop stopColor="#effcff" stopOpacity=".55" />
+            <stop offset=".5" stopColor="#9dcbff" stopOpacity=".18" />
+            <stop offset="1" stopColor="#808aff" stopOpacity="0" />
+          </radialGradient>
+        </>}
         <radialGradient id={`${id}-solar-glow`}>
           <stop stopColor="var(--sun-color)" stopOpacity="0.81" data-paint-stop-color="--sun-color" />
           <stop offset="0.32" stopColor="var(--sun-color)" stopOpacity="0.47" data-paint-stop-color="--sun-color" />
@@ -728,7 +763,7 @@ export const Landscape = memo(function Landscape({
         </radialGradient>
         <linearGradient id={`${id}-disc`} x2="0.24" y2="1">
           <stop stopColor="var(--sun-core)" data-paint-stop-color="--sun-core" />
-          <stop offset="1" stopColor="var(--sun-color)" data-paint-stop-color="--sun-color" />
+          <stop offset="1" stopColor={expedition ? "#fff6be" : "var(--sun-color)"} data-paint-stop-color={expedition ? undefined : "--sun-color"} />
         </linearGradient>
         <linearGradient id={`${id}-moon-disc`} x2="0.22" y2="1">
           <stop stopColor="#F3F1EC" /><stop offset="1" stopColor="var(--moon-color)" data-paint-stop-color="--moon-color" />
@@ -838,7 +873,15 @@ export const Landscape = memo(function Landscape({
           </g>
         </g>
       ))}
-      {traversal && <g data-completion-source="">{(!completion || completionSource) && <VerticalScene traversal={traversal} options={traversalOptions} terrain={traversalTerrain} aspect={aspect}
+      {opening && <g data-opening-mountain="">
+        <MainMountain world={mainWorld} camera={mainCamera} vegetation={weatherOptions.effects.vegetation}
+          snowVisible={snowInView} ascent={false} flag={false} route={false} />
+      </g>}
+      {expedition && <g pointerEvents="none">
+        <circle r="1" opacity="var(--sun-glow)" data-paint-opacity="--sun-glow" data-paint-transform="--sun-bloom" fill={`url(#${id}-scattering)`} />
+        <circle r="1" opacity="var(--moon-glow)" data-paint-opacity="--moon-glow" data-paint-transform="--moon-bloom" fill={`url(#${id}-silver)`} />
+      </g>}
+      {traversal && <g key={opening ? "approach" : "climb"} data-completion-source="">{(!completion || completionSource) && <VerticalScene traversal={traversal} options={traversalOptions} terrain={traversalTerrain} aspect={aspect}
         reduced={reducedMotion} vegetation={weatherOptions.effects.vegetation} wildlife={weatherOptions.effects.wildlife}
         goat={goat} goatAnimation={goatAnimation} />}</g>}
       {completion ? <g data-completion-mountain="" visibility="hidden">
@@ -857,7 +900,7 @@ export const Landscape = memo(function Landscape({
             </g>
           </g>
         </MainMountain>
-      </g> : !traversal && mountainVisible && <MainMountain world={mainWorld} camera={mainCamera}
+      </g> : !opening && !traversal && mountainVisible && <MainMountain world={mainWorld} camera={mainCamera}
         vegetation={weatherOptions.effects.vegetation} snowVisible={snowInView} ascent={usingAscent} flag={reveal.flag} route={reveal.route} />}
       {(mountainVisible || traversal) &&
         <g data-elevation-layer=".76" data-reveal-cloud-layer="front">
@@ -867,7 +910,8 @@ export const Landscape = memo(function Landscape({
         </g>
       }
       <FogBanks id={id} banks={fogBanks} near={false} />
-      {!traversal && weatherOptions.effects.foreground && !(reviewCamera && mountainVisible && camera.framing === "summit") &&
+      {opening && <OpeningForest seed={seed} aspect={aspect} />}
+      {!opening && !traversal && weatherOptions.effects.foreground && !(reviewCamera && mountainVisible && camera.framing === "summit") &&
         <g data-ascent-foreground="" data-elevation-layer="1.04">
           <g className="camera-layer" style={depthStyle(1.04)} data-paint-var={`--trees-${terrain.length - 1}`}>
             <g transform={overlook ? "translate(0 115)" : undefined}>

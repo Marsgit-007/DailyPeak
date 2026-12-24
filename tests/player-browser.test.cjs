@@ -51,7 +51,10 @@ test("player browser two-tab transaction flow at compact height", async (t) => {
     // The development fixture form and the startup/Skip controls are
     // required here: none of them may be silently swallowed.
     assert.equal(await page.locator(".daily-date").count(), 1, "fixture date form is present in development");
+    const tools = page.locator(".fixture-tools summary");
+    await tools.click();
     await page.getByLabel("Fixture date").waitFor({ state: "visible" });
+    await tools.click();
     const begin = page.getByRole("button", { name: "Begin" });
     await begin.waitFor({ state: "visible" });
     await begin.click();

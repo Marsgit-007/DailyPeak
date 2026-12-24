@@ -3593,7 +3593,7 @@ test("official entry selection resolves previous, current, legacy and pinned-ver
   const panel = new Module(file, module);
   const load = Module.createRequire(file);
   panel.require = (name) =>
-    ["./daily-game", "./base-camp-game", "./daily-shell"].includes(name) ? {} : load(name);
+    ["./daily-game", "./base-camp-game", "./daily-shell", "./daily-mountain-scene"].includes(name) ? {} : load(name);
   panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText, file);
@@ -3764,7 +3764,7 @@ test("official entry never falls back to a historical version and switch eligibi
   const panel = new Module(file, module);
   const load = Module.createRequire(file);
   panel.require = (name) =>
-    ["./daily-game", "./base-camp-game", "./daily-shell"].includes(name) ? {} : load(name);
+    ["./daily-game", "./base-camp-game", "./daily-shell", "./daily-mountain-scene"].includes(name) ? {} : load(name);
   panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText, file);
@@ -3868,7 +3868,7 @@ test("official start guard blocks idle stale-day starts and fails closed on stor
   const panel = new Module(file, module);
   const load = Module.createRequire(file);
   panel.require = (name) =>
-    ["./daily-game", "./base-camp-game", "./daily-shell"].includes(name) ? {} : load(name);
+    ["./daily-game", "./base-camp-game", "./daily-shell", "./daily-mountain-scene"].includes(name) ? {} : load(name);
   panel._compile(ts.transpileModule(fs.readFileSync(file, "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX },
   }).outputText, file);

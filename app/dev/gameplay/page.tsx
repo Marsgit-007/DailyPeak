@@ -16,11 +16,14 @@ export default async function FixturePage({ searchParams }: { searchParams: Prom
   return <>
     {impossible ? <BaseCampGame key={mountain.id} mountain={baseCampMountain(day, "fixture")} />
       : <DailyFixtureGame key={mountain.id} mountain={mountain} />}
-    <form className="daily-date" action="/dev/gameplay">
+    <details className="fixture-tools">
+      <summary>Fixture</summary>
+      <form className="daily-date" action="/dev/gameplay">
       <label htmlFor="fixture-date">Fixture date</label>
       <input id="fixture-date" type="date" name="date" defaultValue={mountain.date} required />
       {impossible && <input type="hidden" name="mode" value="impossible" />}
       <button type="submit">Load</button>
     </form>
+    </details>
   </>;
 }
